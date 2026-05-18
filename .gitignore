@@ -1,0 +1,28 @@
+# Build outputs
+bin/
+obj/
+*.user
+
+# NuGet packages
+*.nupkg
+packages/
+
+# Test results
+TestResults/
+*.trx
+*.coverage
+
+# VS artifacts
+.vs/
+*.suo
+*.vsusr
+
+# Logs
+*.log
+
+# Temporary test artifacts
+%TEMP%/SyncSystem.Tests/
+
+# OS artifacts
+.DS_Store
+Thumbs.db
