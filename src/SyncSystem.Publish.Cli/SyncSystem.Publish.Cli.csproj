@@ -8,6 +8,14 @@
     <AssemblyName>SyncSystem.Publish.Cli</AssemblyName>
     <AssemblyTitle>syncpub</AssemblyTitle>
   </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)' == 'Debug'">
+    <DefineConstants>TESTING_ENABLED</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="System.CommandLine" Version="2.0.0-beta4.22272.1" />
+    <PackageReference Include="Microsoft.Extensions.Logging" Version="8.0.0" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Console" Version="8.0.0" />
+  </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\SyncSystem.Publish\SyncSystem.Publish.csproj" />
   </ItemGroup>

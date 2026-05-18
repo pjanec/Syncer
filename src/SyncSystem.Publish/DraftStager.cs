@@ -27,11 +27,16 @@ public static class DraftStager
     /// </summary>
     /// <param name="draftDir">Source (draft) directory path.</param>
     /// <param name="targetDir">Destination (final) directory path. Must not already exist.</param>
+    /// <exception cref="InvalidOperationException">Thrown when <paramref name="draftDir"/> and <paramref name="targetDir"/> are on different volumes.</exception>
     /// <exception cref="IOException">Thrown when <paramref name="targetDir"/> already exists.</exception>
     public static Task CommitAsync(string draftDir, string targetDir)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(draftDir);
         ArgumentException.ThrowIfNullOrWhiteSpace(targetDir);
+
+        var volumeError = NasVolumeChecker.CheckSameVolume(draftDir, targetDir);
+        if (volumeError is not null)
+            throw new InvalidOperationException(volumeError);
 
         // Directory.Move on the same volume is an atomic rename.
         Directory.Move(draftDir, targetDir);

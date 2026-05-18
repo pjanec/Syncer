@@ -53,4 +53,12 @@ public sealed class NasPathsTests
         Assert.Contains("MyBundle",  path, StringComparison.Ordinal);
         Assert.Contains($"v1-{uuid:N}", path, StringComparison.Ordinal);
     }
+
+    [Fact]
+    [Trait("Phase", "1")]
+    public void VersionDir_WorksWithUncRoot()
+    {
+        var result = NasPaths.VersionDir(@"\\server\share", "Foo", "v1");
+        Assert.Equal(Path.Combine(@"\\server\share", "bundles", "Foo", "versions", "v1"), result);
+    }
 }

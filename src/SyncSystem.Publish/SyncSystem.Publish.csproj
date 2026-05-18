@@ -6,6 +6,9 @@
     <RootNamespace>SyncSystem.Publish</RootNamespace>
     <AssemblyName>SyncSystem.Publish</AssemblyName>
   </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)' == 'Debug'">
+    <DefineConstants>TESTING_ENABLED</DefineConstants>
+  </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\SyncSystem.Manifest\SyncSystem.Manifest.csproj" />
   </ItemGroup>

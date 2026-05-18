@@ -11,8 +11,8 @@
 - [x] **SYN-P1-002** Bundle Manifest Schema → [details](TASK-DETAIL.md#syn-p1-002-bundle-manifest-schema)
 - [x] **SYN-P1-003** NAS Directory Layout → [details](TASK-DETAIL.md#syn-p1-003-nas-directory-layout)
 - [x] **SYN-P1-004** Publish Gate Protocol → [details](TASK-DETAIL.md#syn-p1-004-publish-gate-protocol)
-- [ ] **SYN-P1-005** `syncpub` CLI Tool → [details](TASK-DETAIL.md#syn-p1-005-syncpub-cli-tool)
-- [ ] **SYN-P1-006** Manifest Validator → [details](TASK-DETAIL.md#syn-p1-006-manifest-validator)
+- [x] **SYN-P1-005** `syncpub` CLI Tool → [details](TASK-DETAIL.md#syn-p1-005-syncpub-cli-tool)
+- [x] **SYN-P1-006** Manifest Validator → [details](TASK-DETAIL.md#syn-p1-006-manifest-validator)
 - [ ] **SYN-P1-007** Test Framework Foundation → [details](TASK-DETAIL.md#syn-p1-007-test-framework-foundation)
 - [ ] **SYN-P1-008** Phase 1 Integration Tests → [details](TASK-DETAIL.md#syn-p1-008-phase-1-integration-tests)
 

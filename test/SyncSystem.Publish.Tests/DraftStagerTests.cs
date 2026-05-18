@@ -78,4 +78,13 @@ public sealed class DraftStagerTests : IDisposable
         // Should not throw
         await DraftStager.CleanupDraftAsync(nonExistent);
     }
+
+    [Fact]
+    [Trait("Phase", "1")]
+    public async Task CommitAsync_ThrowsInvalidOperationException_WhenPathsOnDifferentVolumes()
+    {
+        // Paths with different drive roots trigger the volume guard before any filesystem access.
+        await Assert.ThrowsAsync<InvalidOperationException>(
+            () => DraftStager.CommitAsync(@"C:\fake-source\draft", @"D:\fake-target\versions\v1"));
+    }
 }
