@@ -1,0 +1,49 @@
+{
+  "runtimeTarget": {
+    "name": ".NETCoreApp,Version=v8.0",
+    "signature": ""
+  },
+  "compilationOptions": {},
+  "targets": {
+    ".NETCoreApp,Version=v8.0": {
+      "SyncSystem.Publish.Cli/1.0.0": {
+        "dependencies": {
+          "SyncSystem.Publish": "1.0.0"
+        },
+        "runtime": {
+          "SyncSystem.Publish.Cli.dll": {}
+        }
+      },
+      "SyncSystem.Manifest/1.0.0": {
+        "runtime": {
+          "SyncSystem.Manifest.dll": {}
+        }
+      },
+      "SyncSystem.Publish/1.0.0": {
+        "dependencies": {
+          "SyncSystem.Manifest": "1.0.0"
+        },
+        "runtime": {
+          "SyncSystem.Publish.dll": {}
+        }
+      }
+    }
+  },
+  "libraries": {
+    "SyncSystem.Publish.Cli/1.0.0": {
+      "type": "project",
+      "serviceable": false,
+      "sha512": ""
+    },
+    "SyncSystem.Manifest/1.0.0": {
+      "type": "project",
+      "serviceable": false,
+      "sha512": ""
+    },
+    "SyncSystem.Publish/1.0.0": {
+      "type": "project",
+      "serviceable": false,
+      "sha512": ""
+    }
+  }
+}

@@ -1,0 +1,13 @@
+# Technical Debt Tracker
+
+| ID | Source | Description | Priority | Target Batch | Status |
+|----|--------|-------------|----------|--------------|--------|
+| D-001 | BATCH-01 | `NasPathsTests` missing UNC path coverage (`\\server\share` style) | P2 | BATCH-02 | OPEN |
+| D-002 | BATCH-01 | `BundleFileInfo.cs` empty stub file should be deleted | P3 | BATCH-02 | OPEN |
+| D-003 | BATCH-01 | `DraftStager.CommitAsync` lacks `NasVolumeChecker` guard (cross-volume non-atomic risk) | P3 | BATCH-02 | OPEN |
+
+Legend:
+- P1 = Critical (never enters tracker; always becomes Corrective Task 0 in next batch)
+- P2 = Should fix (tracked here, assigned target batch)
+- P3 = Nice to have (tracked here, best-effort)
+- Status: OPEN / RESOLVED (do not delete resolved rows)

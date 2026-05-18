@@ -7,10 +7,10 @@
 **Design:** [phase1_design.md](phase1_design.md) | **Test Design:** [phase1_test_design.md](phase1_test_design.md)
 **Goal:** Deliver the static, offline side of the system — manifest schema, NAS directory layout, publish gate protocol, `syncpub` CLI, manifest validator, test framework foundation, and all Phase 1 integration tests.
 
-- [ ] **SYN-P1-001** Solution and Project Bootstrap → [details](TASK-DETAIL.md#syn-p1-001-solution-and-project-bootstrap)
-- [ ] **SYN-P1-002** Bundle Manifest Schema → [details](TASK-DETAIL.md#syn-p1-002-bundle-manifest-schema)
-- [ ] **SYN-P1-003** NAS Directory Layout → [details](TASK-DETAIL.md#syn-p1-003-nas-directory-layout)
-- [ ] **SYN-P1-004** Publish Gate Protocol → [details](TASK-DETAIL.md#syn-p1-004-publish-gate-protocol)
+- [x] **SYN-P1-001** Solution and Project Bootstrap → [details](TASK-DETAIL.md#syn-p1-001-solution-and-project-bootstrap)
+- [x] **SYN-P1-002** Bundle Manifest Schema → [details](TASK-DETAIL.md#syn-p1-002-bundle-manifest-schema)
+- [x] **SYN-P1-003** NAS Directory Layout → [details](TASK-DETAIL.md#syn-p1-003-nas-directory-layout)
+- [x] **SYN-P1-004** Publish Gate Protocol → [details](TASK-DETAIL.md#syn-p1-004-publish-gate-protocol)
 - [ ] **SYN-P1-005** `syncpub` CLI Tool → [details](TASK-DETAIL.md#syn-p1-005-syncpub-cli-tool)
 - [ ] **SYN-P1-006** Manifest Validator → [details](TASK-DETAIL.md#syn-p1-006-manifest-validator)
 - [ ] **SYN-P1-007** Test Framework Foundation → [details](TASK-DETAIL.md#syn-p1-007-test-framework-foundation)
