@@ -65,6 +65,7 @@
 - [ ] **SYN-P4-007** Failure Injection Middleware (Test-Only) → [details](TASK-DETAIL.md#syn-p4-007-failure-injection-middleware-test-only)
 - [ ] **SYN-P4-008** Test Framework Phase 4 Additions → [details](TASK-DETAIL.md#syn-p4-008-test-framework-phase-4-additions)
 - [ ] **SYN-P4-009** Phase 4 Integration Tests → [details](TASK-DETAIL.md#syn-p4-009-phase-4-integration-tests)
+- [ ] **SYN-P4-010** Verify Command and Endpoint → [details](TASK-DETAIL.md#syn-p4-010-verify-command-and-endpoint)
 
 
 ---
@@ -82,6 +83,7 @@
 - [ ] **SYN-P5-007** CAL Validation → [details](TASK-DETAIL.md#syn-p5-007-cal-validation)
 - [ ] **SYN-P5-008** Test Framework Phase 5 Additions → [details](TASK-DETAIL.md#syn-p5-008-test-framework-phase-5-additions)
 - [ ] **SYN-P5-009** Phase 5 Integration Tests → [details](TASK-DETAIL.md#syn-p5-009-phase-5-integration-tests)
+- [ ] **SYN-P5-010** Relay Status Aggregator → [details](TASK-DETAIL.md#syn-p5-010-relay-status-aggregator)
 
 ---
 
@@ -99,6 +101,7 @@
 - [ ] **SYN-P6-008** FakeApp Process → [details](TASK-DETAIL.md#syn-p6-008-fakeapp-process)
 - [ ] **SYN-P6-009** Test Framework Phase 6 Additions → [details](TASK-DETAIL.md#syn-p6-009-test-framework-phase-6-additions)
 - [ ] **SYN-P6-010** Phase 6 Integration Tests → [details](TASK-DETAIL.md#syn-p6-010-phase-6-integration-tests)
+- [ ] **SYN-P6-011** AwaitingSafeWindow Staleness Checker → [details](TASK-DETAIL.md#syn-p6-011-awaitingsafewindow-staleness-checker)
 
 ---
 
@@ -115,6 +118,7 @@
 - [ ] **SYN-P7-007** SparseBundleFactory Test Helper → [details](TASK-DETAIL.md#syn-p7-007-sparsebundlefactory-test-helper)
 - [ ] **SYN-P7-008** Test Framework Phase 7 Additions → [details](TASK-DETAIL.md#syn-p7-008-test-framework-phase-7-additions)
 - [ ] **SYN-P7-009** Phase 7 Integration Tests → [details](TASK-DETAIL.md#syn-p7-009-phase-7-integration-tests)
+- [ ] **SYN-P7-010** Basic POST /api/cache/evict Endpoint → [details](TASK-DETAIL.md#syn-p7-010-basic-post-apicacheevict-endpoint)
 
 ---
 
@@ -132,6 +136,7 @@
 - [ ] **SYN-P8-008** Upload Resume Across Restarts → [details](TASK-DETAIL.md#syn-p8-008-upload-resume-across-restarts)
 - [ ] **SYN-P8-009** Test Framework Phase 8 Additions → [details](TASK-DETAIL.md#syn-p8-009-test-framework-phase-8-additions)
 - [ ] **SYN-P8-010** Phase 8 Integration Tests → [details](TASK-DETAIL.md#syn-p8-010-phase-8-integration-tests)
+- [ ] **SYN-P8-011** Operator UI Sessions Panel → [details](TASK-DETAIL.md#syn-p8-011-operator-ui-sessions-panel)
 
 ---
 
@@ -150,6 +155,7 @@
 - [ ] **SYN-P9-009** Transaction REST API → [details](TASK-DETAIL.md#syn-p9-009-transaction-rest-api)
 - [ ] **SYN-P9-010** Test Framework Phase 9 Additions → [details](TASK-DETAIL.md#syn-p9-010-test-framework-phase-9-additions)
 - [ ] **SYN-P9-011** Phase 9 Integration Tests → [details](TASK-DETAIL.md#syn-p9-011-phase-9-integration-tests)
+- [ ] **SYN-P9-012** Operator UI Transactions Panel → [details](TASK-DETAIL.md#syn-p9-012-operator-ui-transactions-panel)
 
 ---
 
@@ -186,3 +192,4 @@
 - [ ] **SYN-P11-009** ChunkState and _staging Orphan Cleanup → [details](TASK-DETAIL.md#syn-p11-009-chunkstate-and-_staging-orphan-cleanup)
 - [ ] **SYN-P11-010** Test Framework Phase 11 Additions → [details](TASK-DETAIL.md#syn-p11-010-test-framework-phase-11-additions)
 - [ ] **SYN-P11-011** Phase 11 Integration Tests → [details](TASK-DETAIL.md#syn-p11-011-phase-11-integration-tests)
+- [ ] **SYN-P11-012** Operator UI Maintenance Tab → [details](TASK-DETAIL.md#syn-p11-012-operator-ui-maintenance-tab)

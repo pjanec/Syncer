@@ -1200,6 +1200,29 @@
 - Phase 1, 2, and 3 tests continue to pass: `dotnet test --filter Phase=1`, `--filter Phase=2`, `--filter Phase=3` all exit 0 (no regression from Phase 2 junction semantic changes).
 - All Phase 4 integration tests pass: `dotnet test --filter Phase=4` exits 0 across 10 consecutive runs.
 
+---
+
+### SYN-P4-010: Verify Command and Endpoint
+**Goal:** Implement `POST /api/verify` on the master and the corresponding `Verify` command handler on the agent, enabling operators to trigger an on-demand integrity re-check of an `Active` bundle by re-hashing all extracted files against their manifest-recorded SHA-256 values.
+
+**Design Reference:** phase4_design.md §8 (Verify intent: `POST /api/verify` request shape, intent lifecycle, operator endpoint), §6.2 (agent state machine `Verifying` state used for both initial and re-verification pass), §4.3 (per-file hash verification logic — same pipeline already implemented in SYN-P4-005 and reused here)
+
+**Test Design Reference:** phase4_test_design.md §6.1 (`Verify_Command_ActiveBundle_PassesHashCheck` test scenario), §4.6 (`TestMasterClient.PostVerifyAsync(agentId, bundleId)`)
+
+**Deliverables:**
+- `POST /api/verify` endpoint on master: JSON body `{ "agentId": string, "bundleId": string }`; creates a `Verify` intent; dispatches `Verify` command to the agent via SignalR; returns HTTP 202 with `{ "intentId": string }`.
+- `Verify` added to `CommandAction` enum.
+- Agent `CommandHandler.HandleVerifyAsync`: re-runs the per-file hash check against the `extracted/` directory; on all-pass, transitions intent to `Succeeded`; on any hash mismatch, transitions to `VerificationFailed` and emits an operator-message warning naming each mismatched file.
+- `POST /api/verify` validation: returns HTTP 400 if `agentId` unknown; returns HTTP 404 if bundle not found for that agent; returns HTTP 409 if bundle state is not `Active`.
+- `TestMasterClient.PostVerifyAsync(string agentId, string bundleId, CancellationToken ct)` — calls the endpoint, returns `intentId`; used in SYN-P4-009 integration tests.
+
+**Success Conditions:**
+- `POST /api/verify` with a valid `agentId` + `bundleId` in `Active` state returns HTTP 202 with a non-empty `intentId`.
+- `POST /api/verify` with an unknown `agentId` returns HTTP 400; with a non-`Active` bundle returns HTTP 409 with a descriptive error body.
+- After the `Verify` command completes on an unmodified `Active` bundle, `GET /api/intents/{intentId}` returns `state: "Succeeded"` with no error detail.
+- After the `Verify` command completes on a tampered `Active` bundle (one extracted file's bytes mutated on disk), `GET /api/intents/{intentId}` returns `state: "VerificationFailed"` naming the corrupted file in the error detail.
+- `Verify_Command_ActiveBundle_PassesHashCheck` from phase4_test_design.md §6.1 passes.
+- All Phase 4 integration tests pass: `dotnet test --filter Phase=4` exits 0 across 10 consecutive runs.
 
 ---
 
@@ -1486,6 +1509,31 @@
 - `dotnet test --filter Phase=5` selects all tests from this task and zero tests from Phases 1–4.
 - Phase 1–4 tests continue to pass: `dotnet test --filter Phase=1`, `--filter Phase=2`, `--filter Phase=3`, `--filter Phase=4` all exit 0 (no regression from Phase 5 changes including `Stage` command schema change).
 - All Phase 5 integration tests pass: `dotnet test --filter Phase=5` exits 0 across 10 consecutive runs.
+
+---
+
+### SYN-P5-010: Relay Status Aggregator
+**Goal:** Implement the master-side `RelayStatusPoller` background service that periodically polls each relay's `/api/cache/status` HTTP endpoint and aggregates results into an in-memory `IRelayStatusRegistry`, exposed via `GET /api/relays/status` for the operator UI and test framework.
+
+**Design Reference:** phase5_design.md §10.1 (relay status polling: master polls each relay's `/api/cache/status` on a configurable interval, default 30 s), §10.2 (`GET /api/relays/status` response shape: `relays[]` array with per-relay `agentId`, `segmentId`, `presenceState`, `dataPlaneUrl`, `cacheEntries[]`, `totalSizeBytes`, `lastPolledAt`, `lastError`), §2.2 (relay presence in `IFleetState` — cache-stats dimension added on top of existing presence)
+
+**Test Design Reference:** phase5_test_design.md §4.8 (`TestMasterClient.GetRelaysStatusAsync` — calls `GET /api/relays/status`; `RelayStatusDump` DTO with `Relays[]`; each entry has `AgentId`, `SegmentId`, `PresenceState`, `CacheEntries[]`, `LastPolledAt`), §6.1 (basic cascade test: `GetRelaysStatusAsync()` returns entry for the relay with `PresenceState == "Online"` and at least one cache entry after a deploy)
+
+**Deliverables:**
+- `RelayStatusPoller : BackgroundService` on master: every `Relay.StatusPollIntervalSeconds` seconds (default 30; configurable via `appsettings.json`), iterates all relays in site config, issues `GET /api/cache/status` on each relay's `dataPlaneUrl`; stores `RelayStatusSnapshot` in `IRelayStatusRegistry`; relay unreachable → stores `presenceState: "Unreachable"` + `lastError`; no exception propagated.
+- `IRelayStatusRegistry` + `RelayStatusRegistry` (singleton, thread-safe `ConcurrentDictionary<string, RelayStatusSnapshot>`).
+- `GET /api/relays/status` endpoint on master: reads from `IRelayStatusRegistry`; returns `{ "relays": RelayStatusResponse[] }`.
+- `RelayStatusResponse` DTO: `agentId`, `segmentId`, `presenceState` (`"Online"` / `"Unreachable"`), `dataPlaneUrl`, `cacheEntries[]`, `totalSizeBytes`, `lastPolledAt`, `lastError?`.
+- Test knob: `Relay.StatusPollIntervalSeconds` defaults to 30; test topologies set to 1 for fast convergence.
+- `TestMasterClient.GetRelaysStatusAsync()` — returns `RelayStatusDump`; referenced by existing SYN-P5-008 and SYN-P5-009 tests.
+
+**Success Conditions:**
+- `GET /api/relays/status` on a master with no relays configured returns `{ "relays": [] }` (HTTP 200).
+- After a bundle is deployed through a relay in a `OneSegmentWithRelay(1)` topology, `GET /api/relays/status` returns one entry with `presenceState == "Online"` and `cacheEntries` containing the deployed bundle within 2 poll intervals.
+- When a relay process is killed, its entry transitions to `presenceState == "Unreachable"` with a non-null `lastError` within 2 poll intervals.
+- `TestMasterClient.GetRelaysStatusAsync()` returns a `RelayStatusDump` matching the DTO shape in phase5_test_design.md §4.8; existing SYN-P5-009 tests that reference this method compile and pass.
+- All Phase 5 integration tests pass: `dotnet test --filter Phase=5` exits 0 across 10 consecutive runs.
+
 ---
 
 ## Phase 6: Cooperative Safe-Window Activation
@@ -1795,6 +1843,29 @@
 
 ---
 
+### SYN-P6-011: AwaitingSafeWindow Staleness Checker
+**Goal:** Implement the `StaleAwaitingWindowChecker` background service on the master that periodically scans all `AwaitingSafeWindow` intents and emits an operator-message warning when an intent has waited longer than the `staleAfter` threshold declared in the bundle manifest's `activation` directive.
+
+**Design Reference:** phase6_design.md §8 (stale intent detection: `StaleAwaitingWindowChecker : BackgroundService`, scan interval default 60 s, `staleAfter` threshold from `manifest.activation.staleAfter`, operator-message warning format, implementation step 17 in design sequence), §7.2 (activation directive schema: `staleAfter` as ISO 8601 duration, e.g., `"PT30M"`), §3.5 (operator-message service interface)
+
+**Test Design Reference:** phase6_test_design.md §6.6 (`CooperativeActivation_StaleAfterThreshold_EmitsWarning` edge-case scenario), §4.6 (`TestMasterClient.GetOperatorMessagesAsync` used to assert warning was emitted)
+
+**Deliverables:**
+- `StaleAwaitingWindowChecker : BackgroundService` in `SyncSystem.Master`: every `SafeWindow.StaleCheckIntervalSeconds` seconds (default 60; configurable in `appsettings.json`), queries `IIntentRepository` for all `AwaitingSafeWindow` intents; for each, reads `activation.staleAfter` from the bundle manifest; when `UtcNow - intent.EnteredStateAt >= staleAfter`, calls `IOperatorMessageService.WarnAsync(...)` with agent ID, bundle ID, version, blocking logical-node IDs, and elapsed time.
+- De-duplication: warning for the same `intentId` emitted at most once per `staleAfter` elapsed interval (tracks `lastWarnedAt` per intent in-memory; warns again only after another full `staleAfter` elapses).
+- `staleAfter` field parsing: `System.Xml.XmlConvert.ToTimeSpan(value)` (ISO 8601 duration); if absent from manifest, checker skips that intent silently.
+- Test knob: `SafeWindow.StaleCheckIntervalSeconds = 1` in test topologies for fast assertion.
+
+**Success Conditions:**
+- A bundle published with `activation.staleAfter: "PT5S"` and deployed to an agent that never posts `windowOpen: true`: after ≥ 5 s, `TestMasterClient.GetOperatorMessagesAsync()` returns at least one warning entry naming the intent and bundle.
+- A bundle published without `activation.staleAfter`: no staleness warning is emitted regardless of elapsed time.
+- `StaleCheckIntervalSeconds = 1` in test topology: warning appears within 3 seconds of the `staleAfter` threshold being crossed.
+- De-duplication: only one warning emitted per `staleAfter` interval; a second warning does not appear until another full `staleAfter` has elapsed.
+- `CooperativeActivation_StaleAfterThreshold_EmitsWarning` from phase6_test_design.md §6.6 passes.
+- All Phase 6 integration tests pass: `dotnet test --filter Phase=6` exits 0 across 10 consecutive runs.
+
+---
+
 ## Phase 7: Chunked Huge-File Transfer
 **Design:** [phase7_design.md](phase7_design.md)
 **Test Design:** [phase7_test_design.md](phase7_test_design.md)
@@ -1962,7 +2033,7 @@
 - Operator-message warning text contains "chunk" and the bundle identity; visible via test-API operator-message log.
 - Agent state machine reaches `TransferFailed`; master cache `nasReadCount` stays at 1 (agent did not auto-evict).
 - On operator cache evict + retry intent: master performs 1 additional NAS read (`nasReadCount == 2`); previously-verified chunks are skipped; previously-failing chunk succeeds; agent reaches `Active`.
-- Master and relay side are **not modified** by this task (the cache eviction endpoint used in tests is the existing Phase 4 endpoint).
+- Master and relay side are **not modified** by this task (the cache eviction endpoint used in tests is implemented in SYN-P7-010 in this same phase).
 - All Phase 7 integration tests pass: `dotnet test --filter Phase=7` exits 0 across 10 consecutive runs.
 
 ---
@@ -2071,6 +2142,33 @@
 - `SparseBundleFactory_FileIsActuallySparse`: `GetSparseSize(nasFile) < 10 * 1024 * 1024` — sparse property verified via `GetCompressedFileSize` Win32 API.
 - `dotnet test --filter Phase=7` selects all Phase 7 tests and zero tests from Phases 1–6.
 - Phase 1–6 tests continue to pass (no regression): `dotnet test --filter Phase=1` through `--filter Phase=6` all exit 0.
+- All Phase 7 integration tests pass: `dotnet test --filter Phase=7` exits 0 across 10 consecutive runs.
+
+---
+
+### SYN-P7-010: Basic POST /api/cache/evict Endpoint
+**Goal:** Implement `POST /api/cache/evict` on the master as a first-class endpoint that removes a specific cached bundle version from the master pull cache, so that Phase 7's corruption-recovery test (`ChunkedTransfer_CacheCorruption_EvictAndRetrySucceeds`) can pass. SYN-P11-008 will extend this with GC-integrated trash management and relay-scoped variants.
+
+**Design Reference:** phase4_design.md §3.5 (eviction endpoint concept: request shape, 204/409/404 response semantics), phase7_design.md §4.4 (persistent failure recovery: operator evicts cache entry; master refills from NAS on next request; agent retries successfully)
+
+**Test Design Reference:** phase7_test_design.md §6.7 (`ChunkedTransfer_CacheCorruption_EvictAndRetrySucceeds`: after chunk corruption causes `VerificationFailed`, operator calls `POST /api/cache/evict`; retry intent triggers fresh NAS fill; `nasReadCount == 2`; agent reaches `Active`)
+
+**Deliverables:**
+- `POST /api/cache/evict` endpoint on master: JSON body `{ "bundleId": string, "version": string }`.
+- `Cached` state: moves version directory to `{CacheRoot}/_trash/{bundleId}/{version}/` via `Directory.Move`; updates `ICacheCoordinator` to `NotCached`; returns HTTP 204.
+- `Filling` state: returns HTTP 409 with body `{ "error": "EntryFilling", "message": "Cache fill in progress" }`; no state change.
+- Entry not in coordinator: returns HTTP 404.
+- `ICacheCoordinator.EvictAsync(string bundleId, string version)` method added.
+- `_trash/` directory swept on startup by the Phase 4 orphan-cleanup routine; SYN-P11-009 adds a scheduled sweep.
+- `TestMasterClient.EvictCacheAsync(string bundleId, string version, CancellationToken ct)` — referenced by SYN-P7-009; this task provides the implementation.
+
+**Success Conditions:**
+- `POST /api/cache/evict` on a `Cached` entry returns HTTP 204; entry is absent from `GET /api/cache/status` immediately after; version directory absent from `{CacheRoot}/bundles/{bundleId}/{version}/`.
+- `POST /api/cache/evict` on a `Filling` entry returns HTTP 409; fill completes successfully afterward; no corruption introduced.
+- `POST /api/cache/evict` on an entry not in the coordinator returns HTTP 404.
+- After eviction + retry intent, master performs a fresh NAS fill (`nasReadCount` increments from 1 to 2); agent receives correct bytes and reaches `Active`.
+- `ChunkedTransfer_CacheCorruption_EvictAndRetrySucceeds` from SYN-P7-009 passes.
+- Phase 4 regression tests unaffected.
 - All Phase 7 integration tests pass: `dotnet test --filter Phase=7` exits 0 across 10 consecutive runs.
 
 ---
@@ -2368,6 +2466,31 @@
 - Upload traffic goes node→master directly in all upload tests: no relay data-plane request counters increment during upload (relays serve download direction only).
 - `dotnet test --filter Phase=8` selects all Phase 8 tests and zero tests from Phases 1–7.
 - Phase 1–7 tests continue to pass (no regression): `dotnet test --filter Phase=1` through `--filter Phase=7` all exit 0.
+- All Phase 8 integration tests pass: `dotnet test --filter Phase=8` exits 0 across 10 consecutive runs.
+
+---
+
+### SYN-P8-011: Operator UI Sessions Panel
+**Goal:** Extend the master's operator monitoring page (`GET /`) with a Sessions panel showing live session list, per-session status, per-node upload progress, and session finalization and deletion controls.
+
+**Design Reference:** phase8_design.md §9 (operator UI additions: sessions panel layout, per-node upload progress, finalize/delete buttons, implementation step 19 in design sequence), §4.4 (`GET /api/sessions` response shape: `sessions[]` with `sessionId`, `createdAt`, `status`, `nodes[]`), §4.1 (per-node upload status fields: `bytesUploaded`, `totalBytes`, `state`)
+
+**Test Design Reference:** phase8_test_design.md §5.1 (UI polling extensions: `GET /api/sessions` included in operator UI poll cycle; `sessionsPanel` section expected in `GET /`; test verifies session rows are rendered during an active upload)
+
+**Deliverables:**
+- `wwwroot/index.html` updated: Sessions panel section added below the fleet table; visible when `sessions.length > 0`.
+- `app.js` updated: Sessions panel polls `GET /api/sessions` every 5 s; each session row renders `sessionId`, `createdAt`, status badge (`Uploading` / `Finalized – complete` / `Finalized – partial`), node count `{completeNodes}/{totalNodes}`, per-node progress bar (inline `bytesUploaded / totalBytes` as %).
+- Finalize button: issues `POST /api/sessions/{id}/finalize`; on HTTP 409 shows error toast with missing-node list from response body.
+- Delete button: shows confirmation prompt; on confirm issues `DELETE /api/sessions/{id}`; removes row from DOM on 204.
+- All updates in-place; no page reload required.
+
+**Success Conditions:**
+- `GET /` HTML contains a sessions panel element.
+- When 3 sessions exist (1 `Uploading`, 1 `Finalized-complete`, 1 `Finalized-partial`), the panel renders 3 rows with correct status badges.
+- Per-node progress bars update on each poll to reflect current `bytesUploaded / totalBytes`.
+- Clicking Finalize on a session with all nodes complete triggers `POST /api/sessions/{id}/finalize`; status changes to `Finalized – complete` on next poll.
+- Clicking Finalize on a session with a pending node shows an error toast listing the missing node IDs.
+- Clicking Delete with confirmation triggers `DELETE /api/sessions/{id}` and removes the row.
 - All Phase 8 integration tests pass: `dotnet test --filter Phase=8` exits 0 across 10 consecutive runs.
 
 ---
@@ -2689,6 +2812,31 @@ All test methods in `SyncSystem.Tests/Phase9/` with `[Trait("Phase", "9")]` on e
 - `dotnet test --filter Phase=9` selects all Phase 9 tests and zero tests from Phases 1–8
 - Phase 1–8 tests continue to pass: `dotnet test --filter Phase=1` through `--filter Phase=8` all exit 0
 - All Phase 9 integration tests pass: `dotnet test --filter Phase=9` exits 0 across 10 consecutive runs
+
+---
+
+### SYN-P9-012: Operator UI Transactions Panel
+**Goal:** Extend the master's operator monitoring page with a Transactions panel showing active and recently-completed `DeploymentTransaction` records, per-agent stage progress, sub-intent links, and action buttons for force-commit and cancel/rollback.
+
+**Design Reference:** phase9_design.md §12 (operator UI: transactions panel layout, per-agent stage display, action buttons, implementation step 20 in design sequence), §12.1 (`GET /api/transactions` response shape: `transactions[]` with `transactionId`, `bundleId`, `version`, `state`, `failurePolicy`, `agentStages[]`), §12.3 (force-commit endpoint `POST /api/transactions/{id}/force-commit`; cancel endpoint `DELETE /api/transactions/{id}?rollback=true`)
+
+**Test Design Reference:** phase9_test_design.md §5.1 (UI polling extension: `transactionsPanel` section expected in `GET /`; test verifies transaction rows rendered during `Preparing` phase)
+
+**Deliverables:**
+- `wwwroot/index.html` updated: Transactions panel added; visible when at least one transaction is active or completed within the past 5 minutes.
+- `app.js` updated: Transactions panel polls `GET /api/transactions?active=true&recentMinutes=5` every 5 s.
+- Each transaction row renders: `transactionId` (truncated), `bundleId`, `version`, `state` badge (color-coded: Preparing=yellow, ReadyToCommit/Committing=blue, Complete=green, RolledBack=orange, AwaitingOperator=red), `failurePolicy`, per-agent summary (`{prepared}/{total} prepared, {activated}/{total} committed`).
+- Expandable per-agent section: each agent row shows `stage` and a link to its sub-intent.
+- Force-Commit button: visible in `AwaitingOperator` state only; issues `POST /api/transactions/{id}/force-commit`.
+- Cancel button: visible in `Preparing` and `AwaitingOperator` states; shows confirmation; issues `DELETE /api/transactions/{id}?rollback=true`.
+
+**Success Conditions:**
+- `GET /` HTML contains a transactions panel element.
+- A transaction in `Preparing` state renders with a yellow badge and `0/{total} committed`.
+- A transaction in `AwaitingOperator` state renders with a red badge and a Force-Commit button that issues the correct API call on click.
+- After a transaction reaches `Complete`, it remains visible for 5 minutes then disappears from the panel.
+- Per-agent expandable section renders correct `stage` and sub-intent link.
+- All Phase 9 integration tests pass: `dotnet test --filter Phase=9` exits 0 across 10 consecutive runs.
 
 ---
 
@@ -3413,3 +3561,30 @@ All test methods in `SyncSystem.Tests/Phase11/` with `[Trait("Phase", "11")]` on
 - `dotnet test --filter Phase=11` selects all Phase 11 tests and zero tests from Phases 1–10
 - All Phase 11 integration tests pass: `dotnet test --filter Phase=11` exits 0 across 10 consecutive runs
 - Full suite regression: `dotnet test` (all phases) exits 0 — the complete system with GC enabled does not break any earlier phase's tests
+
+---
+
+### SYN-P11-012: Operator UI Maintenance Tab
+**Goal:** Extend the master's operator monitoring page with a Maintenance tab hosting the Garbage Collection control panel: dry-run preview with per-scope byte counts, run confirmation workflow with live progress, scheduled GC status, and manual cache eviction control.
+
+**Design Reference:** phase11_design.md §10 (Maintenance tab: GC preview/run UI, per-scope progress, scheduled GC status, manual eviction control, implementation step in design sequence), §5.2 (`POST /api/gc/preview` response shape used for rendering the preview breakdown), §6.2 (`GET /api/gc/runs/{id}` progress shape for live progress polling)
+
+**Test Design Reference:** phase11_test_design.md §5.1 (UI additions: Maintenance tab present in `GET /`; `gcPanel` section; test validates preview byte counts are rendered in page body after calling `POST /api/gc/preview`)
+
+**Deliverables:**
+- `wwwroot/index.html` updated: "Maintenance" tab added to the navigation bar; tab content hidden until clicked.
+- GC Preview section: "Run Preview" button issues `POST /api/gc/preview`; on success renders three scope rows (Agent-local, Master cache, NAS) with version counts and estimated bytes to free, plus a grand total.
+- Execute GC section: "Execute GC" button (disabled until a successful preview): issues `POST /api/gc/run` with the `previewId`; disables button and shows progress area.
+- GC run progress: polls `GET /api/gc/runs/{id}` every 2 s while `status != "Complete"/"Failed"/"Cancelled"`; renders per-scope status labels and per-agent pruning progress.
+- Cancel GC button: visible while run is active; issues `DELETE /api/gc/runs/{id}` with confirmation.
+- Scheduled GC status: reads `GET /api/gc/status`; displays next scheduled run time (or "Not scheduled") and last run summary.
+- Manual cache eviction: `bundleId` + `version` input fields; "Evict" button issues `POST /api/cache/evict`; shows green "Evicted" badge on 204 or inline error on 404/409.
+
+**Success Conditions:**
+- `GET /` HTML contains a Maintenance tab link and its content section (may be hidden; element must exist in DOM).
+- After `POST /api/gc/preview` succeeds, the panel renders all three scope rows with byte counts from the response.
+- "Execute GC" button is disabled before a successful preview and enabled after one.
+- While a GC run is in progress, the panel updates per-scope status at least twice before `Complete`.
+- Scheduled GC section shows "Not scheduled" when no `gcSchedule` is in site config; shows next-run time when configured.
+- Manual eviction: valid `bundleId`/`version` → green "Evicted" badge; unknown pair → inline HTTP 404 error.
+- All Phase 11 integration tests pass: `dotnet test --filter Phase=11` exits 0 across 10 consecutive runs.
