@@ -7,6 +7,7 @@
 | D-003 | BATCH-01 | `DraftStager.CommitAsync` lacks `NasVolumeChecker` guard (cross-volume non-atomic risk) | P3 | BATCH-02 | RESOLVED |
 | D-004 | BATCH-02 | `DraftPublishedWritten` injection point fires before `GateWriter.WriteAsync`, should fire after `.tmp` write inside GateWriter | P2 | BATCH-03 | OPEN |
 | D-005 | BATCH-02 | CLI smoke tests missing stderr `ERROR [code=N]:` format verification for exit-1/2/3/4 paths | P2 | BATCH-03 | OPEN |
+| D-006 | BATCH-03 | `Concurrency_SameBundle_TenConcurrentSameContent_AllSucceed` can be flaky under system load (10 concurrent OS processes race on Directory.Move) | P2 | BATCH-04 | OPEN |
 
 Legend:
 - P1 = Critical (never enters tracker; always becomes Corrective Task 0 in next batch)

@@ -249,4 +249,63 @@ public sealed class CliSmokeTests : IDisposable
 
         Assert.Equal(0, exitCode);
     }
+
+    [Fact]
+    [Trait("Phase", "1")]
+    public async Task Publish_SameBundleVersionTwice_SameContent_Exits0_BothTimes()
+    {
+        // First publish
+        var (exit1, _, _) = await RunCli(
+            "publish", "IdempBundle", "v1.0",
+            "--source-dir", _sourceDir,
+            "--nas-root",   _nasRoot);
+        Assert.Equal(0, exit1);
+
+        // Second publish - identical args, identical source -> must also exit 0
+        var (exit2, _, stderr2) = await RunCli(
+            "publish", "IdempBundle", "v1.0",
+            "--source-dir", _sourceDir,
+            "--nas-root",   _nasRoot);
+        Assert.Equal(0, exit2);
+        // stderr must be empty on idempotent success (no ERROR line)
+        Assert.DoesNotContain("ERROR", stderr2);
+    }
+
+    [Fact]
+    [Trait("Phase", "1")]
+    public async Task Publish_SameBundleVersion_DifferentContent_Exits4()
+    {
+        // First publish with original content
+        var (exit1, _, _) = await RunCli(
+            "publish", "ConflictBundle", "v1.0",
+            "--source-dir", _sourceDir,
+            "--nas-root",   _nasRoot);
+        Assert.Equal(0, exit1);
+
+        // Create a different source directory
+        var sourceDir2 = Path.Combine(_tmpBase, "source2");
+        Directory.CreateDirectory(sourceDir2);
+        File.WriteAllText(Path.Combine(sourceDir2, "readme.txt"), "DIFFERENT content for conflict test");
+
+        // Second publish - same version, different content -> must exit 4
+        var (exit2, _, stderr2) = await RunCli(
+            "publish", "ConflictBundle", "v1.0",
+            "--source-dir", sourceDir2,
+            "--nas-root",   _nasRoot);
+        Assert.Equal(4, exit2);
+        Assert.Contains("ERROR [code=4]:", stderr2);
+    }
+
+    [Fact]
+    [Trait("Phase", "1")]
+    public async Task Publish_InvalidBundleId_WithSpecialChars_Exits1()
+    {
+        var (exitCode, _, stderr) = await RunCli(
+            "publish", "Invalid$Bundle!", "v1.0",
+            "--source-dir", _sourceDir,
+            "--nas-root",   _nasRoot);
+
+        Assert.Equal(1, exitCode);
+        Assert.Contains("ERROR [code=1]:", stderr);
+    }
 }

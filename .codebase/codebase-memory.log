@@ -272,3 +272,127 @@
 2026-05-18T19:35:27.149Z [INDEX] {"content":[{"type":"text","text":"{\n  \"display_name\": \"Syncer\",\n  \"edges\": 555,\n  \"elapsed_ms\": 0,\n  \"files\": 88,\n  \"incremental\": true,\n  \"nodes\": 500,\n  \"project\": \"Syncer\",\n  \"root_path\": \"D:\\\\Work\\\\Syncer\",\n  \"status\": \"completed\"\n}"}]}
 2026-05-18T19:35:51.999Z [INFO] File change detected — triggering incremental index
 2026-05-18T19:35:52.000Z [INFO] Indexing: d:\Work\Syncer
+2026-05-18T19:35:52.158Z [INDEX] {"content":[{"type":"text","text":"{\n  \"display_name\": \"Syncer\",\n  \"edges\": 555,\n  \"elapsed_ms\": 0,\n  \"files\": 88,\n  \"incremental\": true,\n  \"nodes\": 500,\n  \"project\": \"Syncer\",\n  \"root_path\": \"D:\\\\Work\\\\Syncer\",\n  \"status\": \"completed\"\n}"}]}
+2026-05-18T19:35:57.522Z [INFO] File change detected — triggering incremental index
+2026-05-18T19:35:57.524Z [INFO] Indexing: d:\Work\Syncer
+2026-05-18T19:35:57.645Z [INDEX] {"content":[{"type":"text","text":"{\n  \"display_name\": \"Syncer\",\n  \"edges\": 555,\n  \"elapsed_ms\": 0,\n  \"files\": 88,\n  \"incremental\": true,\n  \"nodes\": 500,\n  \"project\": \"Syncer\",\n  \"root_path\": \"D:\\\\Work\\\\Syncer\",\n  \"status\": \"completed\"\n}"}]}
+2026-05-18T19:36:05.855Z [INFO] File change detected — triggering incremental index
+2026-05-18T19:36:05.857Z [INFO] Indexing: d:\Work\Syncer
+2026-05-18T19:36:06.003Z [INDEX] {"content":[{"type":"text","text":"{\n  \"display_name\": \"Syncer\",\n  \"edges\": 555,\n  \"elapsed_ms\": 0,\n  \"files\": 88,\n  \"incremental\": true,\n  \"nodes\": 500,\n  \"project\": \"Syncer\",\n  \"root_path\": \"D:\\\\Work\\\\Syncer\",\n  \"status\": \"completed\"\n}"}]}
+2026-05-18T19:42:00.377Z [INFO] File change detected — triggering incremental index
+2026-05-18T19:42:00.379Z [INFO] Indexing: d:\Work\Syncer
+2026-05-18T19:42:00.500Z [INDEX] {"content":[{"type":"text","text":"{\n  \"display_name\": \"Syncer\",\n  \"edges\": 555,\n  \"elapsed_ms\": 0,\n  \"files\": 88,\n  \"incremental\": true,\n  \"nodes\": 500,\n  \"project\": \"Syncer\",\n  \"root_path\": \"D:\\\\Work\\\\Syncer\",\n  \"status\": \"completed\"\n}"}]}
+2026-05-18T19:45:10.061Z [INFO] File change detected — triggering incremental index
+2026-05-18T19:45:10.064Z [INFO] Indexing: d:\Work\Syncer
+2026-05-18T19:45:10.211Z [INDEX] {"content":[{"type":"text","text":"{\n  \"display_name\": \"Syncer\",\n  \"edges\": 555,\n  \"elapsed_ms\": 0,\n  \"files\": 88,\n  \"incremental\": true,\n  \"nodes\": 500,\n  \"project\": \"Syncer\",\n  \"root_path\": \"D:\\\\Work\\\\Syncer\",\n  \"status\": \"completed\"\n}"}]}
+2026-05-18T19:45:28.759Z [INFO] File change detected — triggering incremental index
+2026-05-18T19:45:28.760Z [INFO] Indexing: d:\Work\Syncer
+2026-05-18T19:45:28.938Z [INDEX] {"content":[{"type":"text","text":"{\n  \"display_name\": \"Syncer\",\n  \"edges\": 555,\n  \"elapsed_ms\": 0,\n  \"files\": 88,\n  \"incremental\": true,\n  \"nodes\": 500,\n  \"project\": \"Syncer\",\n  \"root_path\": \"D:\\\\Work\\\\Syncer\",\n  \"status\": \"completed\"\n}"}]}
+2026-05-18T19:45:41.454Z [INFO] File change detected — triggering incremental index
+2026-05-18T19:45:41.456Z [INFO] Indexing: d:\Work\Syncer
+2026-05-18T19:45:41.629Z [INDEX] {"content":[{"type":"text","text":"{\n  \"display_name\": \"Syncer\",\n  \"edges\": 552,\n  \"elapsed_ms\": 0,\n  \"files\": 88,\n  \"incremental\": true,\n  \"nodes\": 500,\n  \"project\": \"Syncer\",\n  \"root_path\": \"D:\\\\Work\\\\Syncer\",\n  \"status\": \"completed\"\n}"}]}
+2026-05-18T19:45:47.006Z [INFO] File change detected — triggering incremental index
+2026-05-18T19:45:47.008Z [INFO] Indexing: d:\Work\Syncer
+2026-05-18T19:45:47.182Z [INDEX] {"content":[{"type":"text","text":"{\n  \"display_name\": \"Syncer\",\n  \"edges\": 547,\n  \"elapsed_ms\": 0,\n  \"files\": 88,\n  \"incremental\": true,\n  \"nodes\": 500,\n  \"project\": \"Syncer\",\n  \"root_path\": \"D:\\\\Work\\\\Syncer\",\n  \"status\": \"completed\"\n}"}]}
+2026-05-18T19:46:00.067Z [INFO] File change detected — triggering incremental index
+2026-05-18T19:46:00.069Z [INFO] Indexing: d:\Work\Syncer
+2026-05-18T19:46:00.284Z [INDEX] {"content":[{"type":"text","text":"{\n  \"display_name\": \"Syncer\",\n  \"edges\": 547,\n  \"elapsed_ms\": 0,\n  \"files\": 88,\n  \"incremental\": true,\n  \"nodes\": 500,\n  \"project\": \"Syncer\",\n  \"root_path\": \"D:\\\\Work\\\\Syncer\",\n  \"status\": \"completed\"\n}"}]}
+2026-05-18T19:46:08.644Z [INFO] File change detected — triggering incremental index
+2026-05-18T19:46:08.646Z [INFO] Indexing: d:\Work\Syncer
+2026-05-18T19:46:08.838Z [INDEX] {"content":[{"type":"text","text":"{\n  \"display_name\": \"Syncer\",\n  \"edges\": 548,\n  \"elapsed_ms\": 0,\n  \"files\": 88,\n  \"incremental\": true,\n  \"nodes\": 502,\n  \"project\": \"Syncer\",\n  \"root_path\": \"D:\\\\Work\\\\Syncer\",\n  \"status\": \"completed\"\n}"}]}
+2026-05-18T19:46:14.097Z [INFO] File change detected — triggering incremental index
+2026-05-18T19:46:14.099Z [INFO] Indexing: d:\Work\Syncer
+2026-05-18T19:46:14.293Z [INDEX] {"content":[{"type":"text","text":"{\n  \"display_name\": \"Syncer\",\n  \"edges\": 548,\n  \"elapsed_ms\": 0,\n  \"files\": 88,\n  \"incremental\": true,\n  \"nodes\": 502,\n  \"project\": \"Syncer\",\n  \"root_path\": \"D:\\\\Work\\\\Syncer\",\n  \"status\": \"completed\"\n}"}]}
+2026-05-18T20:16:54.920Z [INFO] File change detected — triggering incremental index
+2026-05-18T20:16:54.922Z [INFO] Indexing: d:\Work\Syncer
+2026-05-18T20:16:55.170Z [INDEX] {"content":[{"type":"text","text":"{\n  \"display_name\": \"Syncer\",\n  \"edges\": 542,\n  \"elapsed_ms\": 0,\n  \"files\": 88,\n  \"incremental\": true,\n  \"nodes\": 503,\n  \"project\": \"Syncer\",\n  \"root_path\": \"D:\\\\Work\\\\Syncer\",\n  \"status\": \"completed\"\n}"}]}
+2026-05-18T20:17:20.987Z [INFO] File change detected — triggering incremental index
+2026-05-18T20:17:20.988Z [INFO] Indexing: d:\Work\Syncer
+2026-05-18T20:17:21.137Z [INDEX] {"content":[{"type":"text","text":"{\n  \"display_name\": \"Syncer\",\n  \"edges\": 542,\n  \"elapsed_ms\": 0,\n  \"files\": 88,\n  \"incremental\": true,\n  \"nodes\": 503,\n  \"project\": \"Syncer\",\n  \"root_path\": \"D:\\\\Work\\\\Syncer\",\n  \"status\": \"completed\"\n}"}]}
+2026-05-18T20:17:44.732Z [INFO] File change detected — triggering incremental index
+2026-05-18T20:17:44.735Z [INFO] Indexing: d:\Work\Syncer
+2026-05-18T20:17:44.942Z [INDEX] {"content":[{"type":"text","text":"{\n  \"display_name\": \"Syncer\",\n  \"edges\": 526,\n  \"elapsed_ms\": 0,\n  \"files\": 88,\n  \"incremental\": true,\n  \"nodes\": 506,\n  \"project\": \"Syncer\",\n  \"root_path\": \"D:\\\\Work\\\\Syncer\",\n  \"status\": \"completed\"\n}"}]}
+2026-05-18T20:17:54.930Z [INFO] File change detected — triggering incremental index
+2026-05-18T20:17:54.932Z [INFO] Indexing: d:\Work\Syncer
+2026-05-18T20:17:55.068Z [INDEX] {"content":[{"type":"text","text":"{\n  \"display_name\": \"Syncer\",\n  \"edges\": 526,\n  \"elapsed_ms\": 0,\n  \"files\": 88,\n  \"incremental\": true,\n  \"nodes\": 506,\n  \"project\": \"Syncer\",\n  \"root_path\": \"D:\\\\Work\\\\Syncer\",\n  \"status\": \"completed\"\n}"}]}
+2026-05-18T20:18:27.220Z [INFO] File change detected — triggering incremental index
+2026-05-18T20:18:27.222Z [INFO] Indexing: d:\Work\Syncer
+2026-05-18T20:18:27.376Z [INDEX] {"content":[{"type":"text","text":"{\n  \"display_name\": \"Syncer\",\n  \"edges\": 525,\n  \"elapsed_ms\": 0,\n  \"files\": 88,\n  \"incremental\": true,\n  \"nodes\": 506,\n  \"project\": \"Syncer\",\n  \"root_path\": \"D:\\\\Work\\\\Syncer\",\n  \"status\": \"completed\"\n}"}]}
+2026-05-18T20:18:36.145Z [INFO] File change detected — triggering incremental index
+2026-05-18T20:18:36.146Z [INFO] Indexing: d:\Work\Syncer
+2026-05-18T20:18:36.326Z [INDEX] {"content":[{"type":"text","text":"{\n  \"display_name\": \"Syncer\",\n  \"edges\": 525,\n  \"elapsed_ms\": 0,\n  \"files\": 89,\n  \"incremental\": true,\n  \"nodes\": 509,\n  \"project\": \"Syncer\",\n  \"root_path\": \"D:\\\\Work\\\\Syncer\",\n  \"status\": \"completed\"\n}"}]}
+2026-05-18T20:18:43.585Z [INFO] File change detected — triggering incremental index
+2026-05-18T20:18:43.587Z [INFO] Indexing: d:\Work\Syncer
+2026-05-18T20:18:43.782Z [INDEX] {"content":[{"type":"text","text":"{\n  \"display_name\": \"Syncer\",\n  \"edges\": 525,\n  \"elapsed_ms\": 0,\n  \"files\": 90,\n  \"incremental\": true,\n  \"nodes\": 513,\n  \"project\": \"Syncer\",\n  \"root_path\": \"D:\\\\Work\\\\Syncer\",\n  \"status\": \"completed\"\n}"}]}
+2026-05-18T20:18:50.622Z [INFO] File change detected — triggering incremental index
+2026-05-18T20:18:50.624Z [INFO] Indexing: d:\Work\Syncer
+2026-05-18T20:18:50.814Z [INDEX] {"content":[{"type":"text","text":"{\n  \"display_name\": \"Syncer\",\n  \"edges\": 525,\n  \"elapsed_ms\": 0,\n  \"files\": 91,\n  \"incremental\": true,\n  \"nodes\": 516,\n  \"project\": \"Syncer\",\n  \"root_path\": \"D:\\\\Work\\\\Syncer\",\n  \"status\": \"completed\"\n}"}]}
+2026-05-18T20:18:59.669Z [INFO] File change detected — triggering incremental index
+2026-05-18T20:18:59.671Z [INFO] Indexing: d:\Work\Syncer
+2026-05-18T20:18:59.872Z [INDEX] {"content":[{"type":"text","text":"{\n  \"display_name\": \"Syncer\",\n  \"edges\": 526,\n  \"elapsed_ms\": 0,\n  \"files\": 92,\n  \"incremental\": true,\n  \"nodes\": 522,\n  \"project\": \"Syncer\",\n  \"root_path\": \"D:\\\\Work\\\\Syncer\",\n  \"status\": \"completed\"\n}"}]}
+2026-05-18T20:19:11.773Z [INFO] File change detected — triggering incremental index
+2026-05-18T20:19:11.774Z [INFO] Indexing: d:\Work\Syncer
+2026-05-18T20:19:11.970Z [INDEX] {"content":[{"type":"text","text":"{\n  \"display_name\": \"Syncer\",\n  \"edges\": 526,\n  \"elapsed_ms\": 0,\n  \"files\": 93,\n  \"incremental\": true,\n  \"nodes\": 528,\n  \"project\": \"Syncer\",\n  \"root_path\": \"D:\\\\Work\\\\Syncer\",\n  \"status\": \"completed\"\n}"}]}
+2026-05-18T20:19:27.886Z [INFO] File change detected — triggering incremental index
+2026-05-18T20:19:27.888Z [INFO] Indexing: d:\Work\Syncer
+2026-05-18T20:19:28.085Z [INDEX] {"content":[{"type":"text","text":"{\n  \"display_name\": \"Syncer\",\n  \"edges\": 528,\n  \"elapsed_ms\": 0,\n  \"files\": 94,\n  \"incremental\": true,\n  \"nodes\": 538,\n  \"project\": \"Syncer\",\n  \"root_path\": \"D:\\\\Work\\\\Syncer\",\n  \"status\": \"completed\"\n}"}]}
+2026-05-18T20:19:37.577Z [INFO] File change detected — triggering incremental index
+2026-05-18T20:19:37.579Z [INFO] Indexing: d:\Work\Syncer
+2026-05-18T20:19:37.793Z [INDEX] {"content":[{"type":"text","text":"{\n  \"display_name\": \"Syncer\",\n  \"edges\": 528,\n  \"elapsed_ms\": 0,\n  \"files\": 95,\n  \"incremental\": true,\n  \"nodes\": 547,\n  \"project\": \"Syncer\",\n  \"root_path\": \"D:\\\\Work\\\\Syncer\",\n  \"status\": \"completed\"\n}"}]}
+2026-05-18T20:19:49.496Z [INFO] File change detected — triggering incremental index
+2026-05-18T20:19:49.498Z [INFO] Indexing: d:\Work\Syncer
+2026-05-18T20:19:49.697Z [INDEX] {"content":[{"type":"text","text":"{\n  \"display_name\": \"Syncer\",\n  \"edges\": 529,\n  \"elapsed_ms\": 0,\n  \"files\": 96,\n  \"incremental\": true,\n  \"nodes\": 557,\n  \"project\": \"Syncer\",\n  \"root_path\": \"D:\\\\Work\\\\Syncer\",\n  \"status\": \"completed\"\n}"}]}
+2026-05-18T20:19:59.243Z [INFO] File change detected — triggering incremental index
+2026-05-18T20:19:59.244Z [INFO] Indexing: d:\Work\Syncer
+2026-05-18T20:19:59.444Z [INDEX] {"content":[{"type":"text","text":"{\n  \"display_name\": \"Syncer\",\n  \"edges\": 530,\n  \"elapsed_ms\": 0,\n  \"files\": 97,\n  \"incremental\": true,\n  \"nodes\": 562,\n  \"project\": \"Syncer\",\n  \"root_path\": \"D:\\\\Work\\\\Syncer\",\n  \"status\": \"completed\"\n}"}]}
+2026-05-18T20:20:14.068Z [INFO] File change detected — triggering incremental index
+2026-05-18T20:20:14.070Z [INFO] Indexing: d:\Work\Syncer
+2026-05-18T20:20:14.321Z [INDEX] {"content":[{"type":"text","text":"{\n  \"display_name\": \"Syncer\",\n  \"edges\": 530,\n  \"elapsed_ms\": 0,\n  \"files\": 98,\n  \"incremental\": true,\n  \"nodes\": 572,\n  \"project\": \"Syncer\",\n  \"root_path\": \"D:\\\\Work\\\\Syncer\",\n  \"status\": \"completed\"\n}"}]}
+2026-05-18T20:20:21.141Z [INFO] File change detected — triggering incremental index
+2026-05-18T20:20:21.143Z [INFO] Indexing: d:\Work\Syncer
+2026-05-18T20:20:21.289Z [INDEX] {"content":[{"type":"text","text":"{\n  \"display_name\": \"Syncer\",\n  \"edges\": 530,\n  \"elapsed_ms\": 0,\n  \"files\": 98,\n  \"incremental\": true,\n  \"nodes\": 572,\n  \"project\": \"Syncer\",\n  \"root_path\": \"D:\\\\Work\\\\Syncer\",\n  \"status\": \"completed\"\n}"}]}
+2026-05-18T20:21:34.415Z [INFO] File change detected — triggering incremental index
+2026-05-18T20:21:34.416Z [INFO] Indexing: d:\Work\Syncer
+2026-05-18T20:21:34.645Z [INDEX] {"content":[{"type":"text","text":"{\n  \"display_name\": \"Syncer\",\n  \"edges\": 528,\n  \"elapsed_ms\": 0,\n  \"files\": 98,\n  \"incremental\": true,\n  \"nodes\": 572,\n  \"project\": \"Syncer\",\n  \"root_path\": \"D:\\\\Work\\\\Syncer\",\n  \"status\": \"completed\"\n}"}]}
+2026-05-18T20:21:41.689Z [INFO] File change detected — triggering incremental index
+2026-05-18T20:21:41.691Z [INFO] Indexing: d:\Work\Syncer
+2026-05-18T20:21:41.825Z [INDEX] {"content":[{"type":"text","text":"{\n  \"display_name\": \"Syncer\",\n  \"edges\": 528,\n  \"elapsed_ms\": 0,\n  \"files\": 98,\n  \"incremental\": true,\n  \"nodes\": 572,\n  \"project\": \"Syncer\",\n  \"root_path\": \"D:\\\\Work\\\\Syncer\",\n  \"status\": \"completed\"\n}"}]}
+2026-05-18T20:21:56.126Z [INFO] File change detected — triggering incremental index
+2026-05-18T20:21:56.128Z [INFO] Indexing: d:\Work\Syncer
+2026-05-18T20:21:56.315Z [INDEX] {"content":[{"type":"text","text":"{\n  \"display_name\": \"Syncer\",\n  \"edges\": 523,\n  \"elapsed_ms\": 0,\n  \"files\": 98,\n  \"incremental\": true,\n  \"nodes\": 573,\n  \"project\": \"Syncer\",\n  \"root_path\": \"D:\\\\Work\\\\Syncer\",\n  \"status\": \"completed\"\n}"}]}
+2026-05-18T20:23:47.114Z [INFO] File change detected — triggering incremental index
+2026-05-18T20:23:47.116Z [INFO] Indexing: d:\Work\Syncer
+2026-05-18T20:23:47.367Z [INDEX] {"content":[{"type":"text","text":"{\n  \"display_name\": \"Syncer\",\n  \"edges\": 548,\n  \"elapsed_ms\": 0,\n  \"files\": 99,\n  \"incremental\": true,\n  \"nodes\": 626,\n  \"project\": \"Syncer\",\n  \"root_path\": \"D:\\\\Work\\\\Syncer\",\n  \"status\": \"completed\"\n}"}]}
+2026-05-18T20:23:53.339Z [INFO] File change detected — triggering incremental index
+2026-05-18T20:23:53.341Z [INFO] Indexing: d:\Work\Syncer
+2026-05-18T20:23:53.478Z [INDEX] {"content":[{"type":"text","text":"{\n  \"display_name\": \"Syncer\",\n  \"edges\": 548,\n  \"elapsed_ms\": 0,\n  \"files\": 99,\n  \"incremental\": true,\n  \"nodes\": 626,\n  \"project\": \"Syncer\",\n  \"root_path\": \"D:\\\\Work\\\\Syncer\",\n  \"status\": \"completed\"\n}"}]}
+2026-05-18T20:24:29.234Z [INFO] File change detected — triggering incremental index
+2026-05-18T20:24:29.235Z [INFO] Indexing: d:\Work\Syncer
+2026-05-18T20:24:29.513Z [INDEX] {"content":[{"type":"text","text":"{\n  \"display_name\": \"Syncer\",\n  \"edges\": 525,\n  \"elapsed_ms\": 0,\n  \"files\": 99,\n  \"incremental\": true,\n  \"nodes\": 626,\n  \"project\": \"Syncer\",\n  \"root_path\": \"D:\\\\Work\\\\Syncer\",\n  \"status\": \"completed\"\n}"}]}
+2026-05-18T20:24:35.557Z [INFO] File change detected — triggering incremental index
+2026-05-18T20:24:35.558Z [INFO] Indexing: d:\Work\Syncer
+2026-05-18T20:24:35.692Z [INDEX] {"content":[{"type":"text","text":"{\n  \"display_name\": \"Syncer\",\n  \"edges\": 525,\n  \"elapsed_ms\": 0,\n  \"files\": 99,\n  \"incremental\": true,\n  \"nodes\": 626,\n  \"project\": \"Syncer\",\n  \"root_path\": \"D:\\\\Work\\\\Syncer\",\n  \"status\": \"completed\"\n}"}]}
+2026-05-18T20:27:57.286Z [INFO] File change detected — triggering incremental index
+2026-05-18T20:27:57.287Z [INFO] Indexing: d:\Work\Syncer
+2026-05-18T20:27:57.552Z [INDEX] {"content":[{"type":"text","text":"{\n  \"display_name\": \"Syncer\",\n  \"edges\": 585,\n  \"elapsed_ms\": 0,\n  \"files\": 99,\n  \"incremental\": true,\n  \"nodes\": 627,\n  \"project\": \"Syncer\",\n  \"root_path\": \"D:\\\\Work\\\\Syncer\",\n  \"status\": \"completed\"\n}"}]}
+2026-05-18T20:28:03.979Z [INFO] File change detected — triggering incremental index
+2026-05-18T20:28:03.980Z [INFO] Indexing: d:\Work\Syncer
+2026-05-18T20:28:04.147Z [INDEX] {"content":[{"type":"text","text":"{\n  \"display_name\": \"Syncer\",\n  \"edges\": 585,\n  \"elapsed_ms\": 0,\n  \"files\": 99,\n  \"incremental\": true,\n  \"nodes\": 627,\n  \"project\": \"Syncer\",\n  \"root_path\": \"D:\\\\Work\\\\Syncer\",\n  \"status\": \"completed\"\n}"}]}
+2026-05-18T20:32:11.721Z [INFO] File change detected — triggering incremental index
+2026-05-18T20:32:11.724Z [INFO] Indexing: d:\Work\Syncer
+2026-05-18T20:32:11.901Z [INDEX] {"content":[{"type":"text","text":"{\n  \"display_name\": \"Syncer\",\n  \"edges\": 585,\n  \"elapsed_ms\": 0,\n  \"files\": 99,\n  \"incremental\": true,\n  \"nodes\": 627,\n  \"project\": \"Syncer\",\n  \"root_path\": \"D:\\\\Work\\\\Syncer\",\n  \"status\": \"completed\"\n}"}]}
+2026-05-18T20:32:22.728Z [INFO] File change detected — triggering incremental index
+2026-05-18T20:32:22.731Z [INFO] Indexing: d:\Work\Syncer
+2026-05-18T20:32:22.950Z [INDEX] {"content":[{"type":"text","text":"{\n  \"display_name\": \"Syncer\",\n  \"edges\": 582,\n  \"elapsed_ms\": 0,\n  \"files\": 99,\n  \"incremental\": true,\n  \"nodes\": 627,\n  \"project\": \"Syncer\",\n  \"root_path\": \"D:\\\\Work\\\\Syncer\",\n  \"status\": \"completed\"\n}"}]}
+2026-05-18T20:32:37.947Z [INFO] File change detected — triggering incremental index
+2026-05-18T20:32:37.949Z [INFO] Indexing: d:\Work\Syncer
+2026-05-18T20:32:38.074Z [INDEX] {"content":[{"type":"text","text":"{\n  \"display_name\": \"Syncer\",\n  \"edges\": 582,\n  \"elapsed_ms\": 0,\n  \"files\": 99,\n  \"incremental\": true,\n  \"nodes\": 627,\n  \"project\": \"Syncer\",\n  \"root_path\": \"D:\\\\Work\\\\Syncer\",\n  \"status\": \"completed\"\n}"}]}
+2026-05-18T20:34:44.994Z [INFO] File change detected — triggering incremental index
+2026-05-18T20:34:44.995Z [INFO] Indexing: d:\Work\Syncer
+2026-05-18T20:34:45.120Z [INDEX] {"content":[{"type":"text","text":"{\n  \"display_name\": \"Syncer\",\n  \"edges\": 582,\n  \"elapsed_ms\": 0,\n  \"files\": 99,\n  \"incremental\": true,\n  \"nodes\": 627,\n  \"project\": \"Syncer\",\n  \"root_path\": \"D:\\\\Work\\\\Syncer\",\n  \"status\": \"completed\"\n}"}]}
+2026-05-18T20:39:45.920Z [INFO] File change detected — triggering incremental index
+2026-05-18T20:39:45.922Z [INFO] Indexing: d:\Work\Syncer
+2026-05-18T20:39:46.044Z [INDEX] {"content":[{"type":"text","text":"{\n  \"display_name\": \"Syncer\",\n  \"edges\": 582,\n  \"elapsed_ms\": 0,\n  \"files\": 99,\n  \"incremental\": true,\n  \"nodes\": 627,\n  \"project\": \"Syncer\",\n  \"root_path\": \"D:\\\\Work\\\\Syncer\",\n  \"status\": \"completed\"\n}"}]}
+2026-05-18T20:39:59.885Z [INFO] File change detected — triggering incremental index
+2026-05-18T20:39:59.887Z [INFO] Indexing: d:\Work\Syncer
+2026-05-18T20:40:00.106Z [INDEX] {"content":[{"type":"text","text":"{\n  \"display_name\": \"Syncer\",\n  \"edges\": 582,\n  \"elapsed_ms\": 0,\n  \"files\": 99,\n  \"incremental\": true,\n  \"nodes\": 627,\n  \"project\": \"Syncer\",\n  \"root_path\": \"D:\\\\Work\\\\Syncer\",\n  \"status\": \"completed\"\n}"}]}

@@ -22,6 +22,18 @@ public sealed record PublishRequest
     /// <summary>Data category; determines default container, activation mode, and compression.</summary>
     public DataCategory Category { get; init; } = DataCategory.RuntimeAsset;
 
+    /// <summary>Container kind. Defaults to Zip for non-chunked payloads.</summary>
+    public ContainerKind? Container { get; init; }   // null = infer from Category
+
+    /// <summary>Activation mode. Defaults to AtomicDirectorySwap.</summary>
+    public ActivationMode ActivationMode { get; init; } = ActivationMode.AtomicDirectorySwap;
+
+    /// <summary>Relative path under agent app-data root for activation. Null = use default.</summary>
+    public string? TargetPath { get; init; }
+
+    /// <summary>When true, bundle is required for session launch.</summary>
+    public bool RequiredForSession { get; init; }
+
     /// <summary>Maximum degree of parallelism for hashing. Defaults to 4.</summary>
     public int Parallel { get; init; } = 4;
 

@@ -7,11 +7,11 @@ using ManifestCompressionMode = SyncSystem.Manifest.CompressionMode;
 namespace SyncSystem.Publish;
 
 /// <summary>
-/// Orchestrates the full publish pipeline: source scan â†’ draft â†’ verify â†’ commit â†’ gate â†’ latest pointer.
+/// Orchestrates the full publish pipeline: source scan -> draft -> verify -> commit -> gate -> latest pointer.
 /// </summary>
 public static class Publisher
 {
-    // Extensions that are already compressed â€” use Store rather than Deflate.
+    // Extensions that are already compressed - use Store rather than Deflate.
     private static readonly HashSet<string> CompressedExtensions =
         new(StringComparer.OrdinalIgnoreCase)
         {
@@ -25,7 +25,7 @@ public static class Publisher
     private static readonly DateTimeOffset ZipEpoch =
         new(new DateTime(2000, 1, 1, 0, 0, 0, DateTimeKind.Utc));
 
-    // â”€â”€ Public entry point â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+    // ── Public entry point ──────────────────────────────────────────────────────────────────────
 
     /// <summary>
     /// Runs the publish pipeline for <paramref name="req"/>.
@@ -36,6 +36,7 @@ public static class Publisher
     public static async Task<int> PublishAsync(
         PublishRequest req,
         TextWriter stdout,
+        TextWriter? stderr = null,
         CancellationToken ct = default)
     {
         var runId   = Guid.NewGuid().ToString("N")[..8];
@@ -55,70 +56,122 @@ public static class Publisher
             Log(log, "INFO ", "publish.start",
                 ("bundleId", req.BundleId), ("version", req.Version), ("category", req.Category));
 
-            // â”€â”€ 1. Validate source directory â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+            // ── 1. Validate source directory ─────────────────────────────────────────
             if (!Directory.Exists(req.SourceDir))
             {
                 Log(log, "ERROR", "source.missing", ("path", req.SourceDir));
+                WriteStderr(stderr, 2, $"source directory not found: {req.SourceDir}");
                 return 2;
             }
 
-            // â”€â”€ 2. Validate NAS accessibility â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+            // Check for empty source directory
+            if (!Directory.EnumerateFiles(req.SourceDir, "*", SearchOption.AllDirectories).Any())
+            {
+                Log(log, "ERROR", "source.empty", ("path", req.SourceDir));
+                WriteStderr(stderr, 1, $"source directory is empty: {req.SourceDir}");
+                return 1;
+            }
+
+            // ── 2. Validate NAS accessibility ──────────────────────────────────────
             if (!Directory.Exists(req.NasRoot))
             {
                 Log(log, "ERROR", "nas.unreachable", ("path", req.NasRoot));
+                WriteStderr(stderr, 3, $"NAS root unreachable: {req.NasRoot}");
                 return 3;
             }
 
-            // â”€â”€ 3. Validate reserved names â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+            // ── 3. Validate reserved names ────────────────────────────────────────
             var bundleIdError = ReservedNames.Enforce(req.BundleId);
             if (bundleIdError is not null)
             {
                 Log(log, "ERROR", "validation.reserved", ("error", bundleIdError));
+                WriteStderr(stderr, 1, bundleIdError);
                 return 1;
             }
             var versionError = ReservedNames.Enforce(req.Version);
             if (versionError is not null)
             {
                 Log(log, "ERROR", "validation.reserved", ("error", versionError));
+                WriteStderr(stderr, 1, versionError);
                 return 1;
             }
 
-            // â”€â”€ 4. Check for existing published version â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+            // ── 4. Check for existing published version ────────────────────────────
             var bundleDir  = NasPaths.BundleDir(req.NasRoot, req.BundleId);
             var versionDir = NasPaths.VersionDir(req.NasRoot, req.BundleId, req.Version);
 
+            string? existingGroupHash = null;
             if (File.Exists(NasPaths.PublishedJsonPath(req.NasRoot, req.BundleId, req.Version)))
             {
-                Log(log, "WARN ", "version.exists", ("versionDir", versionDir));
-                return 4;
+                var existingManifestPath = Path.Combine(versionDir, "manifest.json");
+                if (File.Exists(existingManifestPath))
+                {
+                    var existingBytes    = await File.ReadAllBytesAsync(existingManifestPath, ct);
+                    var existingManifest = ManifestSerializer.Deserialize(existingBytes);
+                    existingGroupHash    = existingManifest?.GroupHash;
+                }
+                else
+                {
+                    // Orphaned state: published.json exists but no manifest.json -> treat as conflict
+                    var msg = $"version already exists but manifest.json is missing: {versionDir}";
+                    Log(log, "ERROR", "version.orphaned", ("versionDir", versionDir));
+                    WriteStderr(stderr, 4, msg);
+                    return 4;
+                }
             }
 
-            // â”€â”€ 5. Set up draft directory â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+            // ── 5. Set up draft directory ──────────────────────────────────────────
             var publishUuid = Guid.NewGuid();
             draftDir = NasPaths.DraftVersionDir(req.NasRoot, req.BundleId, req.Version, publishUuid);
             await DraftStager.CreateDraftDirAsync(draftDir);
             Log(log, "INFO ", "draft.created", ("draftDir", draftDir));
 
-            // â”€â”€ 6. Build payload (zip or raw) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+            // ── 6. Build payload (zip or raw) ──────────────────────────────────────
+            // Respect explicit Container override; default to zip for non-chunked
+            var useRaw = (req.Container ?? (req.Category == DataCategory.ChunkedHugeFile
+                ? ContainerKind.None : ContainerKind.Zip)) == ContainerKind.None;
+
             BundleManifest manifest;
-            if (req.Category == DataCategory.ChunkedHugeFile)
+            if (useRaw)
                 manifest = await BuildRawPayloadAsync(req, draftDir, log, ct);
             else
                 manifest = await BuildZipPayloadAsync(req, draftDir, log, ct);
 
             FailureInjection.ThrowIfRequested(PublishFailurePoint.DraftZipWritten, req.FailAfter);
 
-            // â”€â”€ 7. Validate the manifest â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+            // ── 6b. Idempotency / conflict check ────────────────────────────────────
+            if (existingGroupHash is not null)
+            {
+                if (existingGroupHash == manifest.GroupHash)
+                {
+                    Log(log, "INFO ", "version.idempotent",
+                        ("bundleId", req.BundleId), ("version", req.Version), ("groupHash", manifest.GroupHash));
+                    await TryCleanupDraftAsync(draftDir, log);
+                    draftDir = string.Empty;
+                    return 0;
+                }
+                var conflictMsg = $"version already published with different content: {req.BundleId}/{req.Version}" +
+                    $" (existing={existingGroupHash[..22]}... new={manifest.GroupHash[..22]}...)";
+                Log(log, "ERROR", "version.conflict",
+                    ("existing", existingGroupHash), ("new", manifest.GroupHash));
+                WriteStderr(stderr, 4, conflictMsg);
+                await TryCleanupDraftAsync(draftDir, log);
+                draftDir = string.Empty;
+                return 4;
+            }
+
+            // ── 7. Validate the manifest ────────────────────────────────────────────
             var validation = ManifestValidator.Validate(manifest);
             if (!validation.IsValid)
             {
                 Log(log, "ERROR", "manifest.invalid", ("errors", string.Join("; ", validation.Errors)));
+                WriteStderr(stderr, 1, $"manifest validation failed: {string.Join("; ", validation.Errors)}");
                 await TryCleanupDraftAsync(draftDir, log);
                 draftDir = string.Empty;
                 return 1;
             }
 
-            // â”€â”€ 8. Write manifest.json to draft â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+            // ── 8. Write manifest.json to draft ────────────────────────────────────
             var manifestBytes    = ManifestSerializer.Serialize(manifest);
             var manifestDraftPath = Path.Combine(draftDir, "manifest.json");
             await File.WriteAllBytesAsync(manifestDraftPath, manifestBytes, ct);
@@ -126,22 +179,54 @@ public static class Publisher
 
             FailureInjection.ThrowIfRequested(PublishFailurePoint.DraftManifestWritten, req.FailAfter);
 
-            // â”€â”€ 9. Commit draft â†’ production â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+            // ── 9. Commit draft -> production ───────────────────────────────────────
             Directory.CreateDirectory(Path.GetDirectoryName(versionDir)!);
-            await DraftStager.CommitAsync(draftDir, versionDir);
+            try
+            {
+                await DraftStager.CommitAsync(draftDir, versionDir);
+            }
+            catch (IOException) when (Directory.Exists(versionDir))
+            {
+                // Another concurrent publisher won the rename race.
+                await TryCleanupDraftAsync(draftDir, log);
+                draftDir = string.Empty;
+
+                var concurrentManifestPath = Path.Combine(versionDir, "manifest.json");
+                if (File.Exists(concurrentManifestPath))
+                {
+                    var concurrentBytes    = await File.ReadAllBytesAsync(concurrentManifestPath, ct);
+                    var concurrentManifest = ManifestSerializer.Deserialize(concurrentBytes);
+                    if (concurrentManifest?.GroupHash == manifest.GroupHash)
+                    {
+                        Log(log, "INFO ", "version.idempotent.concurrent",
+                            ("bundleId", req.BundleId), ("version", req.Version));
+                        return 0;
+                    }
+                }
+                var concMsg = $"version already published with different content: {req.BundleId}/{req.Version}";
+                Log(log, "ERROR", "version.conflict.concurrent",
+                    ("bundleId", req.BundleId), ("version", req.Version));
+                WriteStderr(stderr, 4, concMsg);
+                return 4;
+            }
             draftDir = string.Empty; // draft has been moved; no cleanup needed
             Log(log, "INFO ", "draft.committed", ("versionDir", versionDir));
 
+            // Clean up the now-empty draft bundle parent dir (best-effort).
+            var draftBundleParent = Path.Combine(NasPaths.DraftDir(req.NasRoot), req.BundleId);
+            try { if (Directory.Exists(draftBundleParent)) Directory.Delete(draftBundleParent, recursive: false); }
+            catch { /* best effort: another concurrent publish may be using this dir */ }
+
             FailureInjection.ThrowIfRequested(PublishFailurePoint.DraftPublishedWritten, req.FailAfter);
 
-            // â”€â”€ 10. Write gate file (published.json) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+            // ── 10. Write gate file (published.json) ────────────────────────────────
             await GateWriter.WriteAsync(
                 versionDir, req.BundleId, req.Version, PublishedByBuilder.Build(), publishUuid, ct);
             Log(log, "INFO ", "gate.written");
 
             FailureInjection.ThrowIfRequested(PublishFailurePoint.BeforeLatestPointer, req.FailAfter);
 
-            // â”€â”€ 11. Update latest.json â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+            // ── 11. Update latest.json ──────────────────────────────────────────────
             if (!req.NoLatest)
             {
                 await LatestPointerWriter.WriteAsync(bundleDir, req.BundleId, req.Version, ct);
@@ -157,19 +242,21 @@ public static class Publisher
         catch (PublishAbortedException ex)
         {
             Log(log, "ERROR", "publish.aborted", ("reason", ex.Message));
+            WriteStderr(stderr, 99, ex.Message);
             return 99;
         }
         catch (Exception ex)
         {
             Log(log, "ERROR", "publish.unhandled",
                 ("type", ex.GetType().Name), ("message", ex.Message));
+            WriteStderr(stderr, 99, $"{ex.GetType().Name}: {ex.Message}");
             if (!string.IsNullOrEmpty(draftDir))
                 await TryCleanupDraftAsync(draftDir, log);
             return 99;
         }
     }
 
-    // â”€â”€ Zip payload builder â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+    // ── Zip payload builder ────────────────────────────────────────────────────────────────────
 
     private static async Task<BundleManifest> BuildZipPayloadAsync(
         PublishRequest req,
@@ -269,13 +356,13 @@ public static class Publisher
             GroupHash    = archiveSha256,
             TotalBytes   = fileEntries.Sum(f => f.Size),
             FileCount    = fileEntries.Length,
-            Activation   = new ActivationDirective(ActivationMode.AtomicDirectorySwap),
+            Activation   = new ActivationDirective(req.ActivationMode, req.TargetPath),
             Archive      = new ArchiveInfo("bundle.zip", archiveSize, archiveSha256),
             Files        = fileEntries,
         };
     }
 
-    // â”€â”€ Raw (ChunkedHugeFile) payload builder â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+    // ── Raw (ChunkedHugeFile) payload builder ──────────────────────────────────────────────────
 
     private static async Task<BundleManifest> BuildRawPayloadAsync(
         PublishRequest req,
@@ -331,13 +418,13 @@ public static class Publisher
             GroupHash    = groupHash,
             TotalBytes   = fileSize,
             FileCount    = 1,
-            Activation   = new ActivationDirective(ActivationMode.InPlace),
+            Activation   = new ActivationDirective(req.ActivationMode, req.TargetPath),
             File         = new Manifest.FileInfo(fileName, fileSize),
             Chunks       = chunks,
         };
     }
 
-    // â”€â”€ Helpers â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+    // ── Helpers ────────────────────────────────────────────────────────────────────────────────
 
     private static ManifestCompressionMode DetermineCompression(DataCategory category, string ext) =>
         category switch
@@ -359,6 +446,12 @@ public static class Publisher
         {
             Log(log, "WARN ", "draft.cleanup.failed", ("error", ex.Message));
         }
+    }
+
+    private static void WriteStderr(TextWriter? stderr, int code, string message)
+    {
+        stderr?.WriteLine($"ERROR [code={code}]: {message}");
+        stderr?.Flush();
     }
 
     /// <summary>Writes a structured log line: <c>{timestamp:o} {level}  {event} {k}={v}...</c></summary>
