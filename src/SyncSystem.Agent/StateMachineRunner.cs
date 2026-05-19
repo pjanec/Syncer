@@ -281,9 +281,75 @@ public sealed class StateMachineRunner : BackgroundService
         var versionA  = cmd.Version!;
         _log.LogInformation("Handling Activate: {CommandId} bundle={BundleId} ver={Version}", cmd.CommandId, bundleIdA, versionA);
 
-        await SafeAckAsync(cmd.CommandId, "Received", null, ct);
+        // Read manifest to detect cooperative mode
+        var dataRoot          = _config["Paths:DataRoot"] ?? AppContext.BaseDirectory;
+        var versionManifestPath = Path.Combine(dataRoot, "versions", bundleIdA, versionA, "manifest.json");
+        ActivationMode activationMode = ActivationMode.AtomicDirectorySwap;
+        if (File.Exists(versionManifestPath))
+        {
+            try
+            {
+                var bytes = await File.ReadAllBytesAsync(versionManifestPath, ct);
+                var manifest = ManifestSerializer.Deserialize(bytes);
+                activationMode = manifest.Activation.Mode;
+            }
+            catch (Exception ex)
+            {
+                _log.LogWarning(ex, "Could not read manifest for {BundleId}@{Version}; using default activation mode", bundleIdA, versionA);
+            }
+        }
 
-        var dataRoot     = _config["Paths:DataRoot"] ?? AppContext.BaseDirectory;
+        if (activationMode == ActivationMode.CooperativeHotSwap)
+        {
+            // Cooperative mode: park the bundle in AwaitingSafeWindow and wait for a signal
+            _log.LogInformation("Cooperative mode: entering AwaitingSafeWindow for {BundleId}@{Version}", bundleIdA, versionA);
+
+            await _db.RecordPendingActivateAsync(bundleIdA, versionA, cmd.CommandId, ct);
+
+            await _db.UpsertBundleStateAsync(new BundleStateRow
+            {
+                BundleId      = bundleIdA,
+                State         = "AwaitingSafeWindow",
+                StagedVersion = versionA,
+                UpdatedAt     = _time.GetUtcNow(),
+            }, ct);
+
+            await SafeAckAsync(cmd.CommandId, "Received", null, ct);
+
+            // Report state to master so it can update intent state
+            await SafeReportAsync(bundleIdA, versionA, "AwaitingSafeWindow", null, ct);
+            return;
+        }
+
+        // Non-cooperative: immediate activation
+        await ExecuteActivationAsync(cmd.CommandId, bundleIdA, versionA, dataRoot, ct);
+    }
+
+    /// <summary>Called by SyncAgentWorker when a SignalSafeWindow message arrives and windowOpen==true.</summary>
+    public async Task SignalSafeWindowAsync(string bundleId, bool windowOpen, CancellationToken ct)
+    {
+        if (!windowOpen)
+        {
+            _log.LogInformation("SafeWindow closed for {BundleId} — staying in AwaitingSafeWindow", bundleId);
+            return;
+        }
+
+        _log.LogInformation("SafeWindow opened for {BundleId} — beginning cooperative activation", bundleId);
+
+        var pendingActivate = await _db.GetPendingActivateAsync(bundleId, ct);
+        if (pendingActivate is null)
+        {
+            _log.LogWarning("SafeWindow signal for {BundleId} but no PendingActivate record found", bundleId);
+            return;
+        }
+
+        var dataRoot = _config["Paths:DataRoot"] ?? AppContext.BaseDirectory;
+        await ExecuteActivationAsync(pendingActivate.CommandId, bundleId, pendingActivate.Version, dataRoot, ct);
+        await _db.DeletePendingActivateAsync(bundleId, ct);
+    }
+
+    private async Task ExecuteActivationAsync(string commandId, string bundleIdA, string versionA, string dataRoot, CancellationToken ct)
+    {
         var extractedDir = Path.Combine(dataRoot, "versions", bundleIdA, versionA, "extracted");
         var junctionPath = Path.Combine(dataRoot, "active", bundleIdA);
 
@@ -303,14 +369,14 @@ public sealed class StateMachineRunner : BackgroundService
                 State     = "ActivationFailed",
                 UpdatedAt = _time.GetUtcNow(),
             }, ct);
-            await SafeAckAsync(cmd.CommandId, "Failed", ex.Message, ct);
+            await SafeAckAsync(commandId, "Failed", ex.Message, ct);
             return;
         }
 
         // Ack Complete to master FIRST (InvokeAsync waits for server to process).
         // This ensures master records "Complete" before the local DB is updated to "Active",
         // so any test that sees agent DB=="Active" is guaranteed master is already "Complete".
-        await SafeAckAsync(cmd.CommandId, "Complete", null, ct);
+        await SafeAckAsync(commandId, "Complete", null, ct);
 
         await _db.UpsertBundleStateAsync(new BundleStateRow
         {
@@ -327,6 +393,30 @@ public sealed class StateMachineRunner : BackgroundService
     private async Task HandleCancelAsync(Command cmd, CancellationToken ct)
     {
         _log.LogInformation("Handling Cancel: {CommandId}", cmd.CommandId);
+
+        // If the bundle is in AwaitingSafeWindow for this command, revert to ReadyToActivate
+        // so the agent is back in a stable state if the cancel was triggered by the safe-window
+        // coordinator deciding not to proceed.
+        if (!string.IsNullOrWhiteSpace(cmd.BundleId))
+        {
+            var bundleState = await _db.GetBundleStateAsync(cmd.BundleId!, ct);
+            if (bundleState?.State == "AwaitingSafeWindow")
+            {
+                var pending = await _db.GetPendingActivateAsync(cmd.BundleId!, ct);
+                if (pending?.CommandId == cmd.CommandId)
+                {
+                    await _db.DeletePendingActivateAsync(cmd.BundleId!, ct);
+                    await _db.UpsertBundleStateAsync(new BundleStateRow
+                    {
+                        BundleId      = cmd.BundleId!,
+                        State         = "ReadyToActivate",
+                        StagedVersion = bundleState.StagedVersion,
+                        UpdatedAt     = _time.GetUtcNow(),
+                    }, ct);
+                }
+            }
+        }
+
         await _db.UpdatePendingIntentStateAsync(cmd.CommandId, "Cancelled", ct);
         await SafeAckAsync(cmd.CommandId, "Complete", null, ct);
     }

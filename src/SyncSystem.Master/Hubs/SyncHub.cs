@@ -13,6 +13,7 @@ public sealed class SyncHub : Hub
     private readonly IOperatorMessageQueue _messages;
     private readonly IIntentDispatcher _dispatcher;
     private readonly ISiteConfigStore _config;
+    private readonly ISafeWindowCoordinator _coordinator;
     private readonly TimeProvider _time;
     private readonly ILogger<SyncHub> _log;
 
@@ -23,6 +24,7 @@ public sealed class SyncHub : Hub
         IOperatorMessageQueue messages,
         IIntentDispatcher dispatcher,
         ISiteConfigStore config,
+        ISafeWindowCoordinator coordinator,
         TimeProvider time,
         ILogger<SyncHub> log)
     {
@@ -32,6 +34,7 @@ public sealed class SyncHub : Hub
         _messages = messages;
         _dispatcher = dispatcher;
         _config = config;
+        _coordinator = coordinator;
         _time = time;
         _log = log;
     }
@@ -51,8 +54,23 @@ public sealed class SyncHub : Hub
             // Re-dispatch based on current intent state
             if (intent.State is "StagedOnAgent" or "Activating")
                 await _dispatcher.DispatchActivateAsync(intent, Context.ConnectionAborted);
+            else if (intent.State == "AwaitingSafeWindow")
+            {
+                // Re-prime coordinator so it knows this agent is still waiting
+                await _coordinator.NotifyAwaitingAsync(agentId, intent.BundleId, Context.ConnectionAborted);
+            }
             else
                 await _dispatcher.DispatchStageAsync(intent, Context.ConnectionAborted);
+        }
+
+        // Also prime coordinator for any AwaitingSafeWindow bundles reported in CurrentVersions
+        if (req.CurrentVersions is not null)
+        {
+            foreach (var entry in req.CurrentVersions)
+            {
+                if (entry.State == "AwaitingSafeWindow")
+                    await _coordinator.NotifyAwaitingAsync(agentId, entry.BundleId, Context.ConnectionAborted);
+            }
         }
 
         _snapshot.MarkDirty();
@@ -79,6 +97,24 @@ public sealed class SyncHub : Hub
                 _log.LogInformation("Dispatching Activate for intent {IntentId}", stagingIntent.IntentId);
                 await _dispatcher.DispatchActivateAsync(stagingIntent, Context.ConnectionAborted);
             }
+        }
+
+        // If agent reports AwaitingSafeWindow → notify coordinator so it can evaluate AND
+        if (report.State == "AwaitingSafeWindow" && !string.IsNullOrWhiteSpace(report.BundleId))
+        {
+            // Update intent state to AwaitingSafeWindow
+            var intents = await _intentRepo.ListAsync(agentId: agentId, bundleId: report.BundleId);
+            var activatingIntent = intents.FirstOrDefault(i => i.State is "Activating" or "StagedOnAgent");
+            if (activatingIntent is not null)
+                await _intentRepo.UpdateStateAsync(activatingIntent.IntentId, "AwaitingSafeWindow");
+
+            await _coordinator.NotifyAwaitingAsync(agentId, report.BundleId, Context.ConnectionAborted);
+        }
+
+        // If agent leaves AwaitingSafeWindow (Active or ActivationFailed), clean up coordinator
+        if (report.State is "Active" or "ActivationFailed" && !string.IsNullOrWhiteSpace(report.BundleId))
+        {
+            _coordinator.NotifyNotAwaiting(agentId, report.BundleId);
         }
     }
 
@@ -121,9 +157,10 @@ public sealed class SyncHub : Hub
                     await _dispatcher.DispatchActivateAsync(intent, Context.ConnectionAborted);
                 }
                 else if (ack.CommandId == intent.ActivateCommandId
-                         && intent.State is "Activating" or "StagedOnAgent")
+                         && intent.State is "Activating" or "StagedOnAgent" or "AwaitingSafeWindow")
                 {
                     // Activate complete → intent done
+                    // (AwaitingSafeWindow: activation completed after safe-window signal)
                     await _intentRepo.UpdateStateAsync(intent.IntentId, "Complete");
                     _log.LogInformation("Intent {IntentId} complete", intent.IntentId);
                 }

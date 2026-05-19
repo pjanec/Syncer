@@ -28,6 +28,8 @@ public sealed class TestFsLayout
     public string AgentAppDataRoot(string agentId) => Path.Combine(MachinesRoot, agentId, "app-data");
     /// <summary>Root of the relay agent's cache directory (Phase 5+).</summary>
     public string RelayAgentRoot(string agentId)   => Path.Combine(MachinesRoot, agentId, "relay-cache");
+    /// <summary>Logs root for a FakeApp process (Phase 6+).</summary>
+    public string FakeAppLogsRoot(int logicalNodeId) => Path.Combine(LogsRoot, $"fakeapp-{logicalNodeId}");
 
     // ── Phase 4 agent path helpers ─────────────────────────────────────────────
 

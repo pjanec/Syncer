@@ -24,5 +24,6 @@
     <ProjectReference Include="..\..\src\SyncSystem.Publish.Cli\SyncSystem.Publish.Cli.csproj" />
     <ProjectReference Include="..\..\src\SyncSystem.Contracts\SyncSystem.Contracts.csproj" />
     <ProjectReference Include="..\..\src\SyncSystem.Agent\SyncSystem.Agent.csproj" />
+    <ProjectReference Include="..\..\src\SyncSystem.FakeApp\SyncSystem.FakeApp.csproj" />
   </ItemGroup>
 </Project>

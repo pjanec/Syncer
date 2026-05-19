@@ -91,17 +91,17 @@
 **Design:** [phase6_design.md](phase6_design.md) | **Test Design:** [phase6_test_design.md](phase6_test_design.md)
 **Goal:** Deliver the cooperative safe-window activation mechanism — the new `AwaitingSafeWindow` agent state, `POST /api/safe-window` endpoint, AND-fan-in semantics on master (all logical nodes mapped to an agent must report `windowOpen: true` before `SignalSafeWindow` fires), `SignalSafeWindow` SignalR push, `GET /api/safe-window/pending` app discovery endpoint, `GET /api/safe-window/status` operator endpoint, restart-durable intent survival, operator UI safe-window panel, the `FakeApp` process (new process type simulating the consuming app), and the complete Phase 6 test framework additions and integration test suite.
 
-- [ ] **SYN-P6-001** AwaitingSafeWindow State in Agent State Machine → [details](TASK-DETAIL.md#syn-p6-001-awaitingsafewindow-state-in-agent-state-machine)
-- [ ] **SYN-P6-002** POST /api/safe-window Endpoint → [details](TASK-DETAIL.md#syn-p6-002-post-apisafe-window-endpoint)
-- [ ] **SYN-P6-003** AND Fan-In Semantics on Master → [details](TASK-DETAIL.md#syn-p6-003-and-fan-in-semantics-on-master)
-- [ ] **SYN-P6-004** SignalSafeWindow SignalR Push (Master → Agent) → [details](TASK-DETAIL.md#syn-p6-004-signalsafewindow-signalr-push-master--agent)
-- [ ] **SYN-P6-005** GET /api/safe-window/pending Endpoint → [details](TASK-DETAIL.md#syn-p6-005-get-apisafe-windowpending-endpoint)
-- [ ] **SYN-P6-006** Safe-Window Intent Survival Across Restarts → [details](TASK-DETAIL.md#syn-p6-006-safe-window-intent-survival-across-restarts)
-- [ ] **SYN-P6-007** Operator UI Safe-Window Panel → [details](TASK-DETAIL.md#syn-p6-007-operator-ui-safe-window-panel)
-- [ ] **SYN-P6-008** FakeApp Process → [details](TASK-DETAIL.md#syn-p6-008-fakeapp-process)
-- [ ] **SYN-P6-009** Test Framework Phase 6 Additions → [details](TASK-DETAIL.md#syn-p6-009-test-framework-phase-6-additions)
-- [ ] **SYN-P6-010** Phase 6 Integration Tests → [details](TASK-DETAIL.md#syn-p6-010-phase-6-integration-tests)
-- [ ] **SYN-P6-011** AwaitingSafeWindow Staleness Checker → [details](TASK-DETAIL.md#syn-p6-011-awaitingsafewindow-staleness-checker)
+- [x] **SYN-P6-001** AwaitingSafeWindow State in Agent State Machine → [details](TASK-DETAIL.md#syn-p6-001-awaitingsafewindow-state-in-agent-state-machine)
+- [x] **SYN-P6-002** POST /api/safe-window Endpoint → [details](TASK-DETAIL.md#syn-p6-002-post-apisafe-window-endpoint)
+- [x] **SYN-P6-003** AND Fan-In Semantics on Master → [details](TASK-DETAIL.md#syn-p6-003-and-fan-in-semantics-on-master)
+- [x] **SYN-P6-004** SignalSafeWindow SignalR Push (Master → Agent) → [details](TASK-DETAIL.md#syn-p6-004-signalsafewindow-signalr-push-master--agent)
+- [x] **SYN-P6-005** GET /api/safe-window/pending Endpoint → [details](TASK-DETAIL.md#syn-p6-005-get-apisafe-windowpending-endpoint)
+- [x] **SYN-P6-006** Safe-Window Intent Survival Across Restarts → [details](TASK-DETAIL.md#syn-p6-006-safe-window-intent-survival-across-restarts)
+- [x] **SYN-P6-007** Operator UI Safe-Window Panel → [details](TASK-DETAIL.md#syn-p6-007-operator-ui-safe-window-panel)
+- [x] **SYN-P6-008** FakeApp Process → [details](TASK-DETAIL.md#syn-p6-008-fakeapp-process)
+- [x] **SYN-P6-009** Test Framework Phase 6 Additions → [details](TASK-DETAIL.md#syn-p6-009-test-framework-phase-6-additions)
+- [x] **SYN-P6-010** Phase 6 Integration Tests → [details](TASK-DETAIL.md#syn-p6-010-phase-6-integration-tests)
+- [x] **SYN-P6-011** AwaitingSafeWindow Staleness Checker → [details](TASK-DETAIL.md#syn-p6-011-awaitingsafewindow-staleness-checker)
 
 ---
 

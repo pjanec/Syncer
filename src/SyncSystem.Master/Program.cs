@@ -70,6 +70,10 @@ try
     builder.Services.AddSingleton<IRelayStatusRegistry, RelayStatusRegistry>();
     builder.Services.AddHostedService<RelayStatusPoller>();
 
+    // Phase 6: cooperative safe-window activation
+    builder.Services.AddSingleton<ISafeWindowCoordinator, SafeWindowCoordinator>();
+    builder.Services.AddHostedService<StaleAwaitingWindowChecker>();
+
 #if TESTING_ENABLED
     builder.Services.AddSingleton<NetworkFailureStore>();
 #endif
@@ -123,6 +127,7 @@ try
     app.MapMembershipEndpoints();
     app.MapVerifyEndpoints();
     app.MapRelayStatusEndpoints();
+    app.MapSafeWindowEndpoints();
 
 #if TESTING_ENABLED
     app.MapTestEndpoints();

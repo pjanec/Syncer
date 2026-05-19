@@ -154,6 +154,8 @@ public static class IntentEndpoints
     private static async Task<IResult> CancelIntent(
         string intentId,
         IIntentRepository intentRepo,
+        IIntentDispatcher dispatcher,
+        ISafeWindowCoordinator coordinator,
         CancellationToken ct)
     {
         try
@@ -166,7 +168,17 @@ public static class IntentEndpoints
                 return Results.Problem("Intent is already in a terminal state.", statusCode: 409);
             }
 
+            var wasAwaitingSafeWindow = intent.State == "AwaitingSafeWindow";
             await intentRepo.UpdateStateAsync(intentId, "Cancelled", ct: ct);
+
+            if (wasAwaitingSafeWindow)
+            {
+                // Remove agent from coordinator's awaiting set
+                coordinator.NotifyNotAwaiting(intent.AgentId, intent.BundleId);
+                // Send Cancel command to agent so it reverts to ReadyToActivate
+                await dispatcher.DispatchCancelAsync(intent, ct);
+            }
+
             return Results.Ok();
         }
         catch (NotFoundException)

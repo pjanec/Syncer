@@ -100,6 +100,13 @@ public sealed class AgentDb : IDisposable
                 junction_path TEXT NOT NULL,
                 PRIMARY KEY (bundle_id, version)
             );
+
+            CREATE TABLE IF NOT EXISTS PendingActivate (
+                bundle_id  TEXT PRIMARY KEY,
+                version    TEXT NOT NULL,
+                command_id TEXT NOT NULL,
+                entered_at TEXT NOT NULL
+            );
             """;
 
         using var cmd = _db.CreateCommand();
@@ -357,6 +364,89 @@ public sealed class AgentDb : IDisposable
         finally { _lock.Release(); }
     }
 
+    // ── PendingActivate ─────────────────────────────────────────────────────────────────────────
+
+    public async Task RecordPendingActivateAsync(string bundleId, string version, string commandId, CancellationToken ct = default)
+    {
+        await _lock.WaitAsync(ct);
+        try
+        {
+            using var cmd = _db.CreateCommand();
+            cmd.CommandText = """
+                INSERT INTO PendingActivate (bundle_id, version, command_id, entered_at)
+                VALUES (@bid, @ver, @cid, @at)
+                ON CONFLICT(bundle_id) DO UPDATE SET
+                    version    = excluded.version,
+                    command_id = excluded.command_id,
+                    entered_at = excluded.entered_at;
+                """;
+            cmd.Parameters.AddWithValue("@bid", bundleId);
+            cmd.Parameters.AddWithValue("@ver", version);
+            cmd.Parameters.AddWithValue("@cid", commandId);
+            cmd.Parameters.AddWithValue("@at", DateTimeOffset.UtcNow.ToString("O"));
+            await cmd.ExecuteNonQueryAsync(ct);
+        }
+        finally { _lock.Release(); }
+    }
+
+    public async Task<PendingActivateRow?> GetPendingActivateAsync(string bundleId, CancellationToken ct = default)
+    {
+        await _lock.WaitAsync(ct);
+        try
+        {
+            using var cmd = _db.CreateCommand();
+            cmd.CommandText = "SELECT bundle_id, version, command_id, entered_at FROM PendingActivate WHERE bundle_id = @bid";
+            cmd.Parameters.AddWithValue("@bid", bundleId);
+            using var reader = await cmd.ExecuteReaderAsync(ct);
+            if (!await reader.ReadAsync(ct)) return null;
+            return new PendingActivateRow
+            {
+                BundleId  = reader.GetString(0),
+                Version   = reader.GetString(1),
+                CommandId = reader.GetString(2),
+                EnteredAt = DateTimeOffset.Parse(reader.GetString(3)),
+            };
+        }
+        finally { _lock.Release(); }
+    }
+
+    public async Task<IReadOnlyList<PendingActivateRow>> GetAllPendingActivatesAsync(CancellationToken ct = default)
+    {
+        await _lock.WaitAsync(ct);
+        try
+        {
+            using var cmd = _db.CreateCommand();
+            cmd.CommandText = "SELECT bundle_id, version, command_id, entered_at FROM PendingActivate";
+            using var reader = await cmd.ExecuteReaderAsync(ct);
+            var rows = new List<PendingActivateRow>();
+            while (await reader.ReadAsync(ct))
+            {
+                rows.Add(new PendingActivateRow
+                {
+                    BundleId  = reader.GetString(0),
+                    Version   = reader.GetString(1),
+                    CommandId = reader.GetString(2),
+                    EnteredAt = DateTimeOffset.Parse(reader.GetString(3)),
+                });
+            }
+            return rows;
+        }
+        finally { _lock.Release(); }
+    }
+
+    public async Task DeletePendingActivateAsync(string bundleId, CancellationToken ct = default)
+    {
+        await _lock.WaitAsync(ct);
+        try
+        {
+            using var cmd = _db.CreateCommand();
+            cmd.CommandText = "DELETE FROM PendingActivate WHERE bundle_id = @bid";
+            cmd.Parameters.AddWithValue("@bid", bundleId);
+            await cmd.ExecuteNonQueryAsync(ct);
+        }
+        finally { _lock.Release(); }
+    }
+
     // ── ActivationHistory ───────────────────────────────────────────────────────────────────────
 
     public async Task UpsertActivationHistoryAsync(string bundleId, string version, string junctionPath, CancellationToken ct = default)
@@ -548,4 +638,12 @@ public sealed class TransferJobRow
     public long   BytesDone  { get; set; }
     public DateTimeOffset StartedAt { get; set; } = DateTimeOffset.UtcNow;
     public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
+}
+
+public sealed class PendingActivateRow
+{
+    public string BundleId  { get; set; } = "";
+    public string Version   { get; set; } = "";
+    public string CommandId { get; set; } = "";
+    public DateTimeOffset EnteredAt { get; set; } = DateTimeOffset.UtcNow;
 }

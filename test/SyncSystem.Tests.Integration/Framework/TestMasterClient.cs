@@ -229,6 +229,9 @@ public sealed class TestMasterClient : IDisposable
     public async Task<HttpResponseMessage> RetryIntentAsync(string intentId, CancellationToken ct = default)
         => await _http.PostAsync($"/api/intents/{intentId}/retry", new StringContent(""), ct);
 
+    public async Task<HttpResponseMessage> CancelIntentAsync(string intentId, CancellationToken ct = default)
+        => await _http.DeleteAsync($"/api/intents/{Uri.EscapeDataString(intentId)}", ct);
+
     public async Task<HttpResponseMessage> PostVerifyAsync(
         string agentId, string bundleId, CancellationToken ct = default)
     {
@@ -263,6 +266,35 @@ public sealed class TestMasterClient : IDisposable
         var opts = new System.Text.Json.JsonSerializerOptions { PropertyNameCaseInsensitive = true };
         var all  = obj.GetProperty("items").Deserialize<List<IntentSummary>>(opts) ?? [];
         return all.Where(i => i.Kind == "CacheWarm").ToList();
+    }
+
+    // ── Phase 6: Safe-window ──────────────────────────────────────────────────────────────────
+
+    public async Task<SafeWindowResponseDto?> PostSafeWindowAsync(
+        int logicalNodeId, string bundleId, bool windowOpen, CancellationToken ct = default)
+    {
+        var req = new { LogicalNodeId = logicalNodeId, BundleId = bundleId, WindowOpen = windowOpen };
+        var r = await _http.PostAsJsonAsync("/api/safe-window", req, ct);
+        if (!r.IsSuccessStatusCode) return null;
+        var opts = new System.Text.Json.JsonSerializerOptions { PropertyNameCaseInsensitive = true };
+        return await r.Content.ReadFromJsonAsync<SafeWindowResponseDto>(opts, ct);
+    }
+
+    public async Task<SafeWindowPendingDto?> GetPendingForLogicalNodeAsync(
+        int logicalNodeId, CancellationToken ct = default)
+    {
+        var r = await _http.GetAsync($"/api/safe-window/pending?logicalNodeId={logicalNodeId}", ct);
+        if (!r.IsSuccessStatusCode) return null;
+        var opts = new System.Text.Json.JsonSerializerOptions { PropertyNameCaseInsensitive = true };
+        return await r.Content.ReadFromJsonAsync<SafeWindowPendingDto>(opts, ct);
+    }
+
+    public async Task<SafeWindowStatusDto?> GetSafeWindowStatusAsync(CancellationToken ct = default)
+    {
+        var r = await _http.GetAsync("/api/safe-window/status", ct);
+        if (!r.IsSuccessStatusCode) return null;
+        var opts = new System.Text.Json.JsonSerializerOptions { PropertyNameCaseInsensitive = true };
+        return await r.Content.ReadFromJsonAsync<SafeWindowStatusDto>(opts, ct);
     }
 
     public void Dispose() => _http.Dispose();

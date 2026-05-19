@@ -10,6 +10,7 @@ public interface IIntentDispatcher
     Task DispatchActivateAsync(Intent intent, CancellationToken ct);
     Task DispatchVerifyAsync(Intent intent, CancellationToken ct);
     Task DispatchCacheWarmAsync(Intent intent, CancellationToken ct);
+    Task DispatchCancelAsync(Intent intent, CancellationToken ct);
 }
 
 public sealed class IntentDispatcher : IIntentDispatcher
@@ -91,5 +92,16 @@ public sealed class IntentDispatcher : IIntentDispatcher
         var cmd = new Command(commandId, "CacheWarm", intent.BundleId, intent.Version);
         await _hubContext.Clients.Client(connId).SendAsync("ReceiveCommand", cmd, ct);
         await _intentRepo.UpdateStateAsync(intent.IntentId, "Dispatched", ct: ct);
+    }
+
+    public async Task DispatchCancelAsync(Intent intent, CancellationToken ct)
+    {
+        var connId = _fleet.GetConnectionId(intent.AgentId);
+        if (connId is null) return; // agent offline; bundle state will be cleaned on reconnect
+
+        // Use the activate commandId so the agent can match the PendingActivate row
+        var cancelCommandId = intent.ActivateCommandId ?? (intent.IntentId + ":activate");
+        var cmd = new Command(cancelCommandId, "Cancel", intent.BundleId, intent.Version);
+        await _hubContext.Clients.Client(connId).SendAsync("ReceiveCommand", cmd, ct);
     }
 }

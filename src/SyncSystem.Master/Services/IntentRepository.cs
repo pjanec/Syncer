@@ -68,7 +68,7 @@ public sealed class IntentRepository : IIntentRepository
     {
         var result = _intents.Values
             .Where(i => i.AgentId.Equals(agentId, StringComparison.OrdinalIgnoreCase)
-                     && (i.State == "Pending" || i.State == "Executing" || i.State == "Staging" || i.State == "StagedOnAgent" || i.State == "Activating"))
+                     && (i.State == "Pending" || i.State == "Executing" || i.State == "Staging" || i.State == "StagedOnAgent" || i.State == "Activating" || i.State == "AwaitingSafeWindow"))
             .ToList();
         return Task.FromResult<IReadOnlyList<Intent>>(result);
     }

@@ -145,4 +145,46 @@ public static class PreparedBundles
         var bundle   = await PublishAndRegisterAsync(cluster, bundleId, version, srcDir, scope);
         return bundle with { Files = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase) { ["payload.bin"] = content } };
     }
+
+    // ── Phase 6 helpers ──────────────────────────────────────────────────────────────────────
+
+    /// <summary>
+    /// Publishes and registers a bundle with activation mode "cooperative-hot-swap".
+    /// Used in Phase 6 integration tests.
+    /// </summary>
+    public static async Task<PreparedBundle> CooperativeAsync(
+        TestCluster cluster,
+        string bundleId,
+        string version,
+        BundleScopeSpec? scope = null)
+    {
+        var srcName = $"prep_{bundleId}_{version}_{Guid.NewGuid():N}"[..40];
+        var srcDir  = Path.Combine(cluster.Fs.SourceRoot, srcName);
+        Directory.CreateDirectory(srcDir);
+        await File.WriteAllTextAsync(Path.Combine(srcDir, "payload.txt"), $"cooperative-version={version}");
+
+        var pubResult = await PublishCli.RunAsync(new PublishRequest(
+            SourceDir:      srcDir,
+            BundleId:       bundleId,
+            Version:        version,
+            ActivationMode: "cooperative-hot-swap",
+            NasRoot:        cluster.Fs.NasRoot));
+
+        Assert.True(pubResult.Success,
+            $"syncpub (cooperative) failed (exit {pubResult.ExitCode}):\n{pubResult.Stderr}\n{pubResult.Stdout}");
+
+        var nasVersionDir = Path.Combine(cluster.Fs.NasRoot, "bundles", bundleId, "versions", version);
+        var manifest      = BundleManifestReader.ReadManifest(nasVersionDir);
+
+        var scopeType  = scope?.Type ?? "Fleet";
+        var bundleResp = await cluster.MasterClient.RegisterBundleAsync(bundleId, defaultScope: scopeType, scopeSpec: scope);
+        Assert.True((int)bundleResp.StatusCode is 200 or 201 or 409,
+            $"RegisterBundle returned {bundleResp.StatusCode}");
+
+        var versionResp = await cluster.MasterClient.RegisterVersionAsync(bundleId, version);
+        Assert.True((int)versionResp.StatusCode is 200 or 201 or 204,
+            $"RegisterVersion returned {versionResp.StatusCode}");
+
+        return new PreparedBundle(bundleId, version, manifest.GroupHash, srcDir, nasVersionDir);
+    }
 }

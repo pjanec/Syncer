@@ -194,6 +194,10 @@ public sealed record Command(
     string? BundleId,
     string? Version);
 
+public sealed record SignalSafeWindowMessage(
+    string BundleId,
+    bool WindowOpen);
+
 public sealed record StatusReport(
     string BundleId,
     string State,

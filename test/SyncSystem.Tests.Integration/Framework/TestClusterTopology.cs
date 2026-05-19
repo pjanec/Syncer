@@ -30,9 +30,15 @@ public sealed record TestClusterTopology
     public RelayDef[] RelayDefs { get; init; } = [];
     /// <summary>Per-relay config overrides keyed by AgentId. Used to set UpstreamReadDelayMs etc.</summary>
     public Dictionary<string, Dictionary<string, string>> RelayConfigOverrides { get; init; } = new();
+
+    // Phase 6: FakeApp definitions (cooperative safe-window apps)
+    public FakeAppDef[] FakeAppDefs { get; init; } = [];
 }
 
 public sealed record SegmentDef(string SegmentId, string[] AgentIds, string? RelayAgentId = null);
 
 /// <summary>Describes a relay agent that serves a specific segment.</summary>
 public sealed record RelayDef(string AgentId, string SegmentId);
+
+/// <summary>Describes a FakeApp process for cooperative safe-window integration tests.</summary>
+public sealed record FakeAppDef(int LogicalNodeId);

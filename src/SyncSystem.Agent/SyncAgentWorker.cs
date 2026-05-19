@@ -42,6 +42,13 @@ public sealed class SyncAgentWorker : BackgroundService
             await _stateMachine.CommandWriter.WriteAsync(cmd, stoppingToken);
         };
 
+        // Wire safe-window signal handler
+        _hub.OnSignalSafeWindow += async msg =>
+        {
+            _log.LogInformation("SafeWindow signal: bundle={BundleId} open={Open}", msg.BundleId, msg.WindowOpen);
+            await _stateMachine.SignalSafeWindowAsync(msg.BundleId, msg.WindowOpen, stoppingToken);
+        };
+
         // Build registration request once
         var agentId = _config["AgentId"] ?? "unknown";
         var capabilities = _config.GetSection("Capabilities").Get<List<string>>() ?? new List<string>();
@@ -97,7 +104,21 @@ public sealed class SyncAgentWorker : BackgroundService
     private async Task<IReadOnlyList<InstalledVersionInfo>> GetInstalledVersionsAsync(CancellationToken ct)
     {
         var all = await _db.GetAllInstalledVersionsAsync(ct);
-        return all.Select(v => new InstalledVersionInfo(v.BundleId, v.Version, v.GroupHash, v.InstalledAt, "Active")).ToList();
+        var result = all.Select(v => new InstalledVersionInfo(v.BundleId, v.Version, v.GroupHash, v.InstalledAt, "Active")).ToList();
+
+        // Also include bundles that are currently awaiting a safe-window signal
+        // so the master can replay coordinator NotifyAwaiting for them on reconnect.
+        var bundleStates = await _db.GetAllBundleStatesAsync(ct);
+        var awaitingBundles = bundleStates.Where(s => s.State == "AwaitingSafeWindow").ToList();
+        foreach (var bs in awaitingBundles)
+        {
+            if (bs.StagedVersion is null) continue;
+            // Avoid duplicating if the bundle is already in result (unlikely but safe)
+            if (result.Any(r => r.BundleId == bs.BundleId && r.Version == bs.StagedVersion)) continue;
+            result.Add(new InstalledVersionInfo(bs.BundleId, bs.StagedVersion, "", DateTimeOffset.MinValue, "AwaitingSafeWindow"));
+        }
+
+        return result;
     }
 }
 

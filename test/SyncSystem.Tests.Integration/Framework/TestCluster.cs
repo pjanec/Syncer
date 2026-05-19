@@ -15,6 +15,8 @@ public sealed class TestCluster : IAsyncDisposable
     public IReadOnlyList<AgentProcess> Relays { get; }
     /// <summary>Phase 5+: non-relay work agents (same as Agents when no relays).</summary>
     public IReadOnlyList<AgentProcess> WorkAgents => Agents;
+    /// <summary>Phase 6+: FakeApp processes for cooperative safe-window tests.</summary>
+    public IReadOnlyList<FakeAppProcess> FakeApps { get; }
     public TestMasterClient      MasterClient { get; }
     public string?               SiteConfigPath { get; private set; }
     public SiteConfigEditor?     SiteConfig { get; private set; }
@@ -24,13 +26,15 @@ public sealed class TestCluster : IAsyncDisposable
     private readonly TestClusterTopology _topo;
 
     private TestCluster(TestFsLayout fs, MasterProcess master, IReadOnlyList<AgentProcess> agents,
-                        IReadOnlyList<AgentProcess> relays, TestClusterTopology topo)
+                        IReadOnlyList<AgentProcess> relays, IReadOnlyList<FakeAppProcess> fakeApps,
+                        TestClusterTopology topo)
     {
-        Fs     = fs;
-        Master = master;
-        Agents = agents;
-        Relays = relays;
-        _topo  = topo;
+        Fs       = fs;
+        Master   = master;
+        Agents   = agents;
+        Relays   = relays;
+        FakeApps = fakeApps;
+        _topo    = topo;
 
         MasterClient  = new TestMasterClient(master.BaseUrl);
         _agentClients = agents.ToDictionary(
@@ -39,6 +43,14 @@ public sealed class TestCluster : IAsyncDisposable
         _relayClients = relays.ToDictionary(
             r => r.AgentId,
             r => new TestAgentClient(r.AgentId, r.TestApiBase));
+    }
+
+    /// <summary>Returns the FakeApp for the given logical node ID.</summary>
+    public FakeAppHandle FakeApp(int logicalNodeId)
+    {
+        var app = FakeApps.FirstOrDefault(f => f.LogicalNodeId == logicalNodeId)
+            ?? throw new InvalidOperationException($"No FakeApp for logicalNodeId={logicalNodeId}");
+        return new FakeAppHandle(app.ApiBase, logicalNodeId);
     }
 
     public TestAgentClient AgentClient(string agentId) =>
@@ -100,6 +112,13 @@ public sealed class TestCluster : IAsyncDisposable
             var port = AllocatePort();
             agentPorts[agentId] = port;
             agents.Add(AgentProcess.Create(agentId, fs, masterBaseUrl, port, output));
+        }
+
+        var fakeApps = new List<FakeAppProcess>();
+        foreach (var fad in topo.FakeAppDefs)
+        {
+            var port = AllocatePort();
+            fakeApps.Add(FakeAppProcess.Create(fad.LogicalNodeId, masterBaseUrl, port, fs, output));
         }
 
         try
@@ -167,7 +186,7 @@ public sealed class TestCluster : IAsyncDisposable
                     throw new InvalidOperationException($"Agent {agentId} did not appear Online within timeout");
             }
 
-            var cluster = new TestCluster(fs, master, agents, relays, topo);
+            var cluster = new TestCluster(fs, master, agents, relays, fakeApps, topo);
             cluster.SiteConfigPath = siteConfigPath;
             cluster.SiteConfig     = siteConfigPath is not null
                 ? new SiteConfigEditor(siteConfigPath, cluster.MasterClient)
@@ -179,6 +198,10 @@ public sealed class TestCluster : IAsyncDisposable
                 await cluster.MasterClient.SetMembershipAsync(agentId, groupId, ct);
             }
 
+            // Phase 6: start FakeApps after agents are online
+            foreach (var fakeApp in fakeApps)
+                await fakeApp.StartAsync(ct);
+
             return cluster;
         }
         catch
@@ -188,6 +211,8 @@ public sealed class TestCluster : IAsyncDisposable
                 try { await r.DisposeAsync(); } catch { }
             foreach (var a in agents)
                 try { await a.DisposeAsync(); } catch { }
+            foreach (var f in fakeApps)
+                try { await f.DisposeAsync(); } catch { }
             try { await master.DisposeAsync(); } catch { }
             try { await fs.DeleteAsync(); } catch { }
             throw;
@@ -199,6 +224,10 @@ public sealed class TestCluster : IAsyncDisposable
         // Best-effort: clear any network failure rules left by the test
         try { await MasterClient.ClearAllNetworkFailuresAsync(); } catch { /* best-effort */ }
 
+        foreach (var fakeApp in FakeApps)
+        {
+            try { await fakeApp.DisposeAsync(); } catch { /* best-effort */ }
+        }
         foreach (var relay in Relays)
         {
             try { await relay.DisposeAsync(); } catch { /* best-effort */ }

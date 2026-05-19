@@ -10,6 +10,7 @@ public interface IHubProxy
     Task ReportStatusAsync(StatusReport report, CancellationToken ct);
     Task AckCommandAsync(CommandAck ack, CancellationToken ct);
     event Func<Command, Task> OnCommand;
+    event Func<SignalSafeWindowMessage, Task> OnSignalSafeWindow;
     event Func<string?, Task> Reconnected;
 }
 
@@ -38,6 +39,7 @@ public sealed class HubProxy : IHubProxy, IAsyncDisposable
     private readonly ILogger<HubProxy> _log;
 
     public event Func<Command, Task>? OnCommand;
+    public event Func<SignalSafeWindowMessage, Task>? OnSignalSafeWindow;
     public event Func<string?, Task>? Reconnected;
 
     public HubProxy(IConfiguration config, AgentSliceManager sliceManager, ILogger<HubProxy> log)
@@ -63,6 +65,13 @@ public sealed class HubProxy : IHubProxy, IAsyncDisposable
         {
             _log.LogInformation("ConfigUpdate received, configVersion={V}", msg.ConfigVersion);
             await _sliceManager.ApplyAsync(msg.Slice, CancellationToken.None);
+        });
+
+        _connection.On<SignalSafeWindowMessage>("SignalSafeWindow", async msg =>
+        {
+            _log.LogInformation("SignalSafeWindow received: bundle={BundleId} open={Open}", msg.BundleId, msg.WindowOpen);
+            if (OnSignalSafeWindow is not null)
+                await OnSignalSafeWindow(msg);
         });
 
         _connection.Reconnected += async connectionId =>

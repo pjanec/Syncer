@@ -165,6 +165,42 @@ public static class TestClusterTopologyBuilder
         this TestClusterTopology topo, int seconds)
         => topo.WithMasterConfig(d => d["Relay__StatusPollIntervalSeconds"] = seconds.ToString());
 
+    // Phase 6 builders ────────────────────────────────────────────────────────
+
+    /// <summary>Adds a FakeApp for the given logical node ID.</summary>
+    public static TestClusterTopology WithFakeApp(this TestClusterTopology topo, int logicalNodeId)
+        => topo with { FakeAppDefs = [.. topo.FakeAppDefs, new FakeAppDef(logicalNodeId)] };
+
+    /// <summary>
+    /// Single agent (SIM-01) with one logical node (1), ready for cooperative safe-window tests.
+    /// FakeApp for node 1 is included.
+    /// </summary>
+    public static TestClusterTopology CooperativeSingleLogicalNode() => new TestClusterTopology
+    {
+        AgentCount = 1,
+        AgentIds   = ["SIM-01"],
+        SnapshotIntervalSeconds = 5,
+        Segments = [new SegmentDef("seg-coop", ["SIM-01"])],
+        LogicalNodeAssignments = new() { ["SIM-01"] = [1] },
+        Capabilities = new() { ["SIM-01"] = ["sim"] },
+        FakeAppDefs = [new FakeAppDef(1)],
+    };
+
+    /// <summary>
+    /// Two agents (SIM-01, SIM-02), each with one logical node (1 and 2 respectively),
+    /// with FakeApps for both nodes.
+    /// </summary>
+    public static TestClusterTopology CooperativeMultiLogicalNode() => new TestClusterTopology
+    {
+        AgentCount = 2,
+        AgentIds   = ["SIM-01", "SIM-02"],
+        SnapshotIntervalSeconds = 5,
+        Segments = [new SegmentDef("seg-coop", ["SIM-01", "SIM-02"])],
+        LogicalNodeAssignments = new() { ["SIM-01"] = [1], ["SIM-02"] = [2] },
+        Capabilities = new() { ["SIM-01"] = ["sim"], ["SIM-02"] = ["sim"] },
+        FakeAppDefs = [new FakeAppDef(1), new FakeAppDef(2)],
+    };
+
     /// <summary>
     /// N segments, each with one relay and M work agents.
     /// Relays: REL-A, REL-B, … Agents: SIM-A1..SIM-An, SIM-B1..SIM-Bn, …
