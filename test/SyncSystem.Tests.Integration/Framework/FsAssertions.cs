@@ -67,4 +67,37 @@ public static class FsAssertions
             throw new XunitException($"File {path} is not valid JSON: {ex.Message}");
         }
     }
+
+    public static void JunctionTargetEquals(string junctionPath, string expectedTarget)
+    {
+        if (!Directory.Exists(junctionPath))
+            throw new XunitException($"Junction path not found: {junctionPath}");
+
+        var info = new DirectoryInfo(junctionPath);
+        if (!info.Attributes.HasFlag(FileAttributes.ReparsePoint))
+            throw new XunitException($"Path is not a reparse point (junction): {junctionPath}");
+
+        var target = Directory.ResolveLinkTarget(junctionPath, returnFinalTarget: false)?.FullName;
+        if (target is null)
+            throw new XunitException($"Could not resolve junction target for: {junctionPath}");
+
+        var normalTarget   = Path.GetFullPath(target).TrimEnd(Path.DirectorySeparatorChar);
+        var normalExpected = Path.GetFullPath(expectedTarget).TrimEnd(Path.DirectorySeparatorChar);
+
+        if (!string.Equals(normalTarget, normalExpected, StringComparison.OrdinalIgnoreCase))
+            throw new XunitException(
+                $"Junction {junctionPath} points to '{normalTarget}' but expected '{normalExpected}'.");
+    }
+
+    public static void FileContentEquals(string path, byte[] expected)
+    {
+        FileExists(path);
+        var actual = File.ReadAllBytes(path);
+        if (!actual.AsSpan().SequenceEqual(expected))
+            throw new XunitException(
+                $"File {path}: content mismatch. Expected {expected.Length} bytes, got {actual.Length}.");
+    }
+
+    public static void FileContentEquals(string path, string expected)
+        => FileContentEquals(path, System.Text.Encoding.UTF8.GetBytes(expected));
 }

@@ -1,0 +1,95 @@
+using SyncSystem.Contracts;
+using SyncSystem.Master.Models;
+using Microsoft.AspNetCore.SignalR;
+
+namespace SyncSystem.Master.Services;
+
+public interface IIntentDispatcher
+{
+    Task DispatchStageAsync(Intent intent, CancellationToken ct);
+    Task DispatchActivateAsync(Intent intent, CancellationToken ct);
+    Task DispatchVerifyAsync(Intent intent, CancellationToken ct);
+    Task DispatchCacheWarmAsync(Intent intent, CancellationToken ct);
+}
+
+public sealed class IntentDispatcher : IIntentDispatcher
+{
+    private readonly IFleetState _fleet;
+    private readonly IIntentRepository _intentRepo;
+    private readonly IHubContext<Hubs.SyncHub> _hubContext;
+    private readonly IConfiguration _config;
+
+    public IntentDispatcher(
+        IFleetState fleet,
+        IIntentRepository intentRepo,
+        IHubContext<Hubs.SyncHub> hubContext,
+        IConfiguration config)
+    {
+        _fleet = fleet;
+        _intentRepo = intentRepo;
+        _hubContext = hubContext;
+        _config = config;
+    }
+
+    public async Task DispatchStageAsync(Intent intent, CancellationToken ct)
+    {
+        var connId = _fleet.GetConnectionId(intent.AgentId);
+        if (connId is null)
+        {
+            // Agent offline — stays Pending until reconnect
+            return;
+        }
+
+        var stageCommandId = intent.IntentId + ":stage";
+        intent.StageCommandId = stageCommandId;
+
+        var masterBaseUrl = _config["MasterBaseUrl"] ?? "http://localhost:5000";
+        _ = masterBaseUrl; // unused after Phase 5 removal of SourceUrl
+        var cmd = new Command(stageCommandId, "Stage", intent.BundleId, intent.Version);
+        await _hubContext.Clients.Client(connId).SendAsync("ReceiveCommand", cmd, ct);
+        await _intentRepo.UpdateStateAsync(intent.IntentId, "Staging", ct: ct);
+    }
+
+    public async Task DispatchActivateAsync(Intent intent, CancellationToken ct)
+    {
+        var connId = _fleet.GetConnectionId(intent.AgentId);
+        if (connId is null) return;
+
+        var activateCommandId = intent.IntentId + ":activate";
+        intent.ActivateCommandId = activateCommandId;
+
+        var cmd = new Command(activateCommandId, "Activate", intent.BundleId, intent.Version);
+        await _hubContext.Clients.Client(connId).SendAsync("ReceiveCommand", cmd, ct);
+        await _intentRepo.UpdateStateAsync(intent.IntentId, "Activating", ct: ct);
+    }
+
+    public async Task DispatchVerifyAsync(Intent intent, CancellationToken ct)
+    {
+        var connId = _fleet.GetConnectionId(intent.AgentId);
+        if (connId is null) return;
+
+        var verifyCommandId = intent.IntentId + ":verify";
+        intent.VerifyCommandId = verifyCommandId;
+
+        var cmd = new Command(verifyCommandId, "Verify", intent.BundleId, intent.Version);
+        await _hubContext.Clients.Client(connId).SendAsync("ReceiveCommand", cmd, ct);
+        await _intentRepo.UpdateStateAsync(intent.IntentId, "Verifying", ct: ct);
+    }
+
+    public async Task DispatchCacheWarmAsync(Intent intent, CancellationToken ct)
+    {
+        var connId = _fleet.GetConnectionId(intent.AgentId);
+        if (connId is null)
+        {
+            // Relay offline — intent stays "Queued" until relay reconnects (best-effort warm)
+            return;
+        }
+
+        var commandId = intent.IntentId + ":warm";
+        intent.StageCommandId = commandId;
+
+        var cmd = new Command(commandId, "CacheWarm", intent.BundleId, intent.Version);
+        await _hubContext.Clients.Client(connId).SendAsync("ReceiveCommand", cmd, ct);
+        await _intentRepo.UpdateStateAsync(intent.IntentId, "Dispatched", ct: ct);
+    }
+}

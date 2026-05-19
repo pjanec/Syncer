@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SyncSystem Master</title>
+    <style>
+        body { font-family: system-ui, sans-serif; margin: 0; padding: 20px; background: #f4f6f9; }
+        h1 { color: #2c3e50; }
+        h2 { color: #34495e; margin-top: 24px; }
+        .card { background: white; border-radius: 8px; padding: 16px; margin-bottom: 16px; box-shadow: 0 1px 3px rgba(0,0,0,0.1); }
+        table { width: 100%; border-collapse: collapse; }
+        th, td { text-align: left; padding: 8px 12px; border-bottom: 1px solid #eee; font-size: 14px; }
+        th { background: #f8f9fa; font-weight: 600; }
+        .badge { display: inline-block; padding: 2px 8px; border-radius: 12px; font-size: 12px; font-weight: 600; }
+        .badge-online { background: #d4edda; color: #155724; }
+        .badge-unreachable { background: #f8d7da; color: #721c24; }
+        .badge-complete { background: #d4edda; color: #155724; }
+        .badge-failed { background: #f8d7da; color: #721c24; }
+        .badge-pending, .badge-staging, .badge-activating { background: #fff3cd; color: #856404; }
+        .badge-error { background: #f8d7da; color: #721c24; }
+        .badge-warning { background: #fff3cd; color: #856404; }
+        #status { font-size: 13px; color: #6c757d; margin-bottom: 12px; }
+        .empty { color: #6c757d; font-style: italic; padding: 12px; }
+        /* Phase 3: topology */
+        .segment-header td { background: #e9ecef; font-weight: 700; color: #495057; }
+        .segment-unassigned td { background: #fff8e1; }
+        .config-stale { color: #856404; font-style: italic; font-size: 12px; }
+        #config-banner { display: none; background: #fff3cd; border: 1px solid #ffc107; border-radius: 6px; padding: 10px 16px; margin-bottom: 12px; font-size: 13px; }
+    </style>
+</head>
+<body>
+    <h1>SyncSystem Master</h1>
+    <div id="config-banner"></div>
+    <div id="status">Loading...</div>
+
+    <div class="card">
+        <h2>Fleet Status</h2>
+        <div id="fleet-table"><div class="empty">No agents connected</div></div>
+    </div>
+
+    <div class="card">
+        <h2>Groups</h2>
+        <div id="groups-table"><div class="empty">No groups</div></div>
+    </div>
+
+    <div class="card">
+        <h2>Active Intents</h2>
+        <div id="intents-table"><div class="empty">No intents</div></div>
+    </div>
+
+    <div class="card">
+        <h2>Operator Messages</h2>
+        <div id="messages-table"><div class="empty">No messages</div></div>
+    </div>
+
+    <script src="app.js"></script>
+</body>
+</html>

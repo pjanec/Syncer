@@ -1,0 +1,75 @@
+#if TESTING_ENABLED
+using SyncSystem.Contracts;
+using SyncSystem.Agent;
+
+namespace SyncSystem.Agent;
+
+public static class TestEndpoints
+{
+    public static void MapTestEndpoints(this WebApplication app)
+    {
+        app.MapGet("/api/test/health", () => Results.Ok(new { status = "healthy" }));
+
+        app.MapPost("/api/test/shutdown", (IHostApplicationLifetime lifetime) =>
+        {
+            lifetime.StopApplication();
+            return Results.Ok();
+        });
+
+        app.MapGet("/api/test/state/agent", GetAgentState);
+
+        app.MapGet("/api/test/state/agent/slice", GetAgentSlice);
+
+        app.MapGet("/api/test/bundles/{bundleId}/state", GetBundleState);
+    }
+
+    private static async Task<IResult> GetAgentState(AgentDb db, AgentSliceManager sliceManager, IConfiguration config, CancellationToken ct)
+    {
+        var agentId = config["AgentId"] ?? "unknown";
+        var bundleStates = await db.GetAllBundleStatesAsync(ct);
+        var installedVersions = await db.GetAllInstalledVersionsAsync(ct);
+        var pendingIntents = await db.GetAllPendingIntentsAsync(ct);
+        var transferJobs  = await db.ListTransferJobsAsync(ct);
+
+        var pendingCommands = pendingIntents
+            .Where(p => p.State is not "Complete" and not "Failed" and not "Cancelled")
+            .Select(p => new PendingCommandSummary(p.CommandId, p.Kind, p.BundleId, p.Version, p.State, p.ReceivedAt))
+            .ToList();
+
+        var transfers = transferJobs
+            .Select(t => new TransferDetail(t.BundleId, t.Version, t.DestPath, t.BytesTotal, t.BytesDone, 0, null, null))
+            .ToList();
+
+        return Results.Ok(new
+        {
+            agentId,
+            bundleStates = bundleStates.Select(b => new BundleStateSummary(b.State, b.ActiveVersion, null)).ToList(),
+            installedVersions = installedVersions.Select(v => new InstalledVersionSummary(v.BundleId, v.Version, v.InstalledAt, v.GroupHash, v.LocalPath)).ToList(),
+            pendingCommands,
+            transfers,
+            // Phase 3 extensions
+            slice = sliceManager.Current,
+            configUpdatesReceived = sliceManager.UpdatesReceived,
+            lastConfigUpdateAt = sliceManager.LastUpdatedAt,
+        });
+    }
+
+    private static IResult GetAgentSlice(AgentSliceManager sliceManager) =>
+        Results.Ok(sliceManager.Current);
+
+    private static async Task<IResult> GetBundleState(string bundleId, AgentDb db, CancellationToken ct)
+    {
+        var state = await db.GetBundleStateAsync(bundleId, ct);
+        if (state is null) return Results.NotFound();
+        return Results.Ok(new
+        {
+            bundleId = state.BundleId,
+            state = state.State,
+            version = state.ActiveVersion,
+            activeVersion = state.ActiveVersion,
+            stagedVersion = state.StagedVersion,
+            updatedAt = state.UpdatedAt,
+        });
+    }
+}
+#endif

@@ -22,17 +22,17 @@
 **Design:** [phase2_design.md](phase2_design.md) | **Test Design:** [phase2_test_design.md](phase2_test_design.md)
 **Goal:** Deliver the first two living processes — the ASP.NET Core master (SignalR hub, REST API, data-plane HTTP, JSON snapshot) and the Windows-service agent (SignalR client, SQLite state machine, stub transfer, atomic activation) — plus the operator monitoring page and an end-to-end happy-path deploy flow, underpinned by the Phase 2 test framework additions and integration test suite.
 
-- [ ] **SYN-P2-001** Master Process Skeleton → [details](TASK-DETAIL.md#syn-p2-001-master-process-skeleton)
-- [ ] **SYN-P2-002** Agent Registration and Presence → [details](TASK-DETAIL.md#syn-p2-002-agent-registration-and-presence)
-- [ ] **SYN-P2-003** Bundle Registry REST API → [details](TASK-DETAIL.md#syn-p2-003-bundle-registry-rest-api)
-- [ ] **SYN-P2-004** Deploy Intent REST API → [details](TASK-DETAIL.md#syn-p2-004-deploy-intent-rest-api)
-- [ ] **SYN-P2-005** Agent State Machine → [details](TASK-DETAIL.md#syn-p2-005-agent-state-machine)
-- [ ] **SYN-P2-006** Stub Transfer Engine → [details](TASK-DETAIL.md#syn-p2-006-stub-transfer-engine)
-- [ ] **SYN-P2-007** Atomic Activation → [details](TASK-DETAIL.md#syn-p2-007-atomic-activation)
-- [ ] **SYN-P2-008** Master In-Memory State with JSON Snapshots → [details](TASK-DETAIL.md#syn-p2-008-master-in-memory-state-with-json-snapshots)
-- [ ] **SYN-P2-009** Operator Monitoring Page → [details](TASK-DETAIL.md#syn-p2-009-operator-monitoring-page)
-- [ ] **SYN-P2-010** Test Framework Phase 2 Additions → [details](TASK-DETAIL.md#syn-p2-010-test-framework-phase-2-additions)
-- [ ] **SYN-P2-011** Phase 2 Integration Tests → [details](TASK-DETAIL.md#syn-p2-011-phase-2-integration-tests)
+- [x] **SYN-P2-001** Master Process Skeleton → [details](TASK-DETAIL.md#syn-p2-001-master-process-skeleton)
+- [x] **SYN-P2-002** Agent Registration and Presence → [details](TASK-DETAIL.md#syn-p2-002-agent-registration-and-presence)
+- [x] **SYN-P2-003** Bundle Registry REST API → [details](TASK-DETAIL.md#syn-p2-003-bundle-registry-rest-api)
+- [x] **SYN-P2-004** Deploy Intent REST API → [details](TASK-DETAIL.md#syn-p2-004-deploy-intent-rest-api)
+- [x] **SYN-P2-005** Agent State Machine → [details](TASK-DETAIL.md#syn-p2-005-agent-state-machine)
+- [x] **SYN-P2-006** Stub Transfer Engine → [details](TASK-DETAIL.md#syn-p2-006-stub-transfer-engine)
+- [x] **SYN-P2-007** Atomic Activation → [details](TASK-DETAIL.md#syn-p2-007-atomic-activation)
+- [x] **SYN-P2-008** Master In-Memory State with JSON Snapshots → [details](TASK-DETAIL.md#syn-p2-008-master-in-memory-state-with-json-snapshots)
+- [x] **SYN-P2-009** Operator Monitoring Page → [details](TASK-DETAIL.md#syn-p2-009-operator-monitoring-page)
+- [x] **SYN-P2-010** Test Framework Phase 2 Additions → [details](TASK-DETAIL.md#syn-p2-010-test-framework-phase-2-additions)
+- [x] **SYN-P2-011** Phase 2 Integration Tests → [details](TASK-DETAIL.md#syn-p2-011-phase-2-integration-tests)
 
 ---
 
@@ -40,15 +40,15 @@
 **Design:** [phase3_design.md](phase3_design.md) | **Test Design:** [phase3_test_design.md](phase3_test_design.md)
 **Goal:** Deliver the topology layer — canonical `site-config.json` on master, per-agent slice computation and `ConfigUpdate` push, two-tier identity mapping (`agentId` ↔ `logicalNodeIds`), extended deploy targeting (Fleet/Agent/LogicalNode/Group/Capability), group membership with auto-deploy on join, `bundles.ensured` enforcement, segment-grouped operator UI, and the complete Phase 3 test framework additions and integration test suite.
 
-- [ ] **SYN-P3-001** Site-Config Schema and Loading → [details](TASK-DETAIL.md#syn-p3-001-site-config-schema-and-loading)
-- [ ] **SYN-P3-002** Per-Agent Slice Computation and ConfigUpdate Push → [details](TASK-DETAIL.md#syn-p3-002-per-agent-slice-computation-and-configupdate-push)
-- [ ] **SYN-P3-003** Two-Tier Identity Mapping → [details](TASK-DETAIL.md#syn-p3-003-two-tier-identity-mapping)
-- [ ] **SYN-P3-004** Extended Deploy Targeting → [details](TASK-DETAIL.md#syn-p3-004-extended-deploy-targeting)
-- [ ] **SYN-P3-005** Group Membership → [details](TASK-DETAIL.md#syn-p3-005-group-membership)
-- [ ] **SYN-P3-006** `bundles.ensured` Mechanism → [details](TASK-DETAIL.md#syn-p3-006-bundlesensured-mechanism)
-- [ ] **SYN-P3-007** Operator UI Topology View → [details](TASK-DETAIL.md#syn-p3-007-operator-ui-topology-view)
-- [ ] **SYN-P3-008** Test Framework Phase 3 Additions → [details](TASK-DETAIL.md#syn-p3-008-test-framework-phase-3-additions)
-- [ ] **SYN-P3-009** Phase 3 Integration Tests → [details](TASK-DETAIL.md#syn-p3-009-phase-3-integration-tests)
+- [x] **SYN-P3-001** Site-Config Schema and Loading → [details](TASK-DETAIL.md#syn-p3-001-site-config-schema-and-loading)
+- [x] **SYN-P3-002** Per-Agent Slice Computation and ConfigUpdate Push → [details](TASK-DETAIL.md#syn-p3-002-per-agent-slice-computation-and-configupdate-push)
+- [x] **SYN-P3-003** Two-Tier Identity Mapping → [details](TASK-DETAIL.md#syn-p3-003-two-tier-identity-mapping)
+- [x] **SYN-P3-004** Extended Deploy Targeting → [details](TASK-DETAIL.md#syn-p3-004-extended-deploy-targeting)
+- [x] **SYN-P3-005** Group Membership → [details](TASK-DETAIL.md#syn-p3-005-group-membership)
+- [x] **SYN-P3-006** `bundles.ensured` Mechanism → [details](TASK-DETAIL.md#syn-p3-006-bundlesensured-mechanism)
+- [x] **SYN-P3-007** Operator UI Topology View → [details](TASK-DETAIL.md#syn-p3-007-operator-ui-topology-view)
+- [x] **SYN-P3-008** Test Framework Phase 3 Additions → [details](TASK-DETAIL.md#syn-p3-008-test-framework-phase-3-additions)
+- [x] **SYN-P3-009** Phase 3 Integration Tests → [details](TASK-DETAIL.md#syn-p3-009-phase-3-integration-tests)
 
 ---
 
@@ -56,16 +56,16 @@
 **Design:** [phase4_design.md](phase4_design.md) | **Test Design:** [phase4_test_design.md](phase4_test_design.md)
 **Goal:** Deliver the real DirectHttp transfer engine (byte-range resume, retry policy), the master pull cache (on-disk sentinel atomicity, fill coalescing, byte-range serving), stream-extract-verify pipeline (per-file SHA-256 in single pass), failure injection middleware for testing, and the complete Phase 4 integration test suite demonstrating the CAL property (N agents → 1 NAS read).
 
-- [ ] **SYN-P4-001** Master Pull Cache — On-Disk Structure and Sentinel Atomicity → [details](TASK-DETAIL.md#syn-p4-001-master-pull-cache--on-disk-structure-and-sentinel-atomicity)
-- [ ] **SYN-P4-002** Concurrent Request Coalescing on Master → [details](TASK-DETAIL.md#syn-p4-002-concurrent-request-coalescing-on-master)
-- [ ] **SYN-P4-003** Master Data-Plane Byte-Range Serving from Cache → [details](TASK-DETAIL.md#syn-p4-003-master-data-plane-byte-range-serving-from-cache)
-- [ ] **SYN-P4-004** DirectHttp Transfer Engine on Agent → [details](TASK-DETAIL.md#syn-p4-004-directhttp-transfer-engine-on-agent)
-- [ ] **SYN-P4-005** Stream-Extract-Verify Pipeline on Agent → [details](TASK-DETAIL.md#syn-p4-005-stream-extract-verify-pipeline-on-agent)
-- [ ] **SYN-P4-006** NAS→Cache Fill Pipeline on Master → [details](TASK-DETAIL.md#syn-p4-006-nascache-fill-pipeline-on-master)
-- [ ] **SYN-P4-007** Failure Injection Middleware (Test-Only) → [details](TASK-DETAIL.md#syn-p4-007-failure-injection-middleware-test-only)
-- [ ] **SYN-P4-008** Test Framework Phase 4 Additions → [details](TASK-DETAIL.md#syn-p4-008-test-framework-phase-4-additions)
-- [ ] **SYN-P4-009** Phase 4 Integration Tests → [details](TASK-DETAIL.md#syn-p4-009-phase-4-integration-tests)
-- [ ] **SYN-P4-010** Verify Command and Endpoint → [details](TASK-DETAIL.md#syn-p4-010-verify-command-and-endpoint)
+- [x] **SYN-P4-001** Master Pull Cache — On-Disk Structure and Sentinel Atomicity → [details](TASK-DETAIL.md#syn-p4-001-master-pull-cache--on-disk-structure-and-sentinel-atomicity)
+- [x] **SYN-P4-002** Concurrent Request Coalescing on Master → [details](TASK-DETAIL.md#syn-p4-002-concurrent-request-coalescing-on-master)
+- [x] **SYN-P4-003** Master Data-Plane Byte-Range Serving from Cache → [details](TASK-DETAIL.md#syn-p4-003-master-data-plane-byte-range-serving-from-cache)
+- [x] **SYN-P4-004** DirectHttp Transfer Engine on Agent → [details](TASK-DETAIL.md#syn-p4-004-directhttp-transfer-engine-on-agent)
+- [x] **SYN-P4-005** Stream-Extract-Verify Pipeline on Agent → [details](TASK-DETAIL.md#syn-p4-005-stream-extract-verify-pipeline-on-agent)
+- [x] **SYN-P4-006** NAS→Cache Fill Pipeline on Master → [details](TASK-DETAIL.md#syn-p4-006-nascache-fill-pipeline-on-master)
+- [x] **SYN-P4-007** Failure Injection Middleware (Test-Only) → [details](TASK-DETAIL.md#syn-p4-007-failure-injection-middleware-test-only)
+- [x] **SYN-P4-008** Test Framework Phase 4 Additions → [details](TASK-DETAIL.md#syn-p4-008-test-framework-phase-4-additions)
+- [x] **SYN-P4-009** Phase 4 Integration Tests → [details](TASK-DETAIL.md#syn-p4-009-phase-4-integration-tests)
+- [x] **SYN-P4-010** Verify Command and Endpoint → [details](TASK-DETAIL.md#syn-p4-010-verify-command-and-endpoint)
 
 
 ---
@@ -74,16 +74,16 @@
 **Design:** [phase5_design.md](phase5_design.md) | **Test Design:** [phase5_test_design.md](phase5_test_design.md)
 **Goal:** Deliver the full relay cascade layer — relay role activation (agent with `isRelay:true` starts data-plane Kestrel listener and relay pull cache), cascade fill path (relay pulls from master via `MasterBundleSource`; non-relay agents pull from relay; NAS sees exactly 1 SMB session), presence-aware slice computation (`dataSource.url` points to segment relay when `Online`, falls back to master when `Unreachable`; `ConfigUpdate` fires on relay presence change with 2-second coalescing), proactive relay cache warming (`CacheWarm` command dispatched to relay in parallel with agent `Stage` commands), relay cache disk-watermark LRU GC, CAL validation helpers and operational runbook, and the complete Phase 5 test framework additions and integration test suite.
 
-- [ ] **SYN-P5-001** Relay Data-Plane HTTP Listener → [details](TASK-DETAIL.md#syn-p5-001-relay-data-plane-http-listener)
-- [ ] **SYN-P5-002** Relay Pull Cache → [details](TASK-DETAIL.md#syn-p5-002-relay-pull-cache)
-- [ ] **SYN-P5-003** Presence-Aware Slice Computation → [details](TASK-DETAIL.md#syn-p5-003-presence-aware-slice-computation)
-- [ ] **SYN-P5-004** Cascade Fill Path → [details](TASK-DETAIL.md#syn-p5-004-cascade-fill-path)
-- [ ] **SYN-P5-005** Proactive Relay Cache Warming → [details](TASK-DETAIL.md#syn-p5-005-proactive-relay-cache-warming)
-- [ ] **SYN-P5-006** Relay Cache Disk-Watermark LRU GC → [details](TASK-DETAIL.md#syn-p5-006-relay-cache-disk-watermark-lru-gc)
-- [ ] **SYN-P5-007** CAL Validation → [details](TASK-DETAIL.md#syn-p5-007-cal-validation)
-- [ ] **SYN-P5-008** Test Framework Phase 5 Additions → [details](TASK-DETAIL.md#syn-p5-008-test-framework-phase-5-additions)
-- [ ] **SYN-P5-009** Phase 5 Integration Tests → [details](TASK-DETAIL.md#syn-p5-009-phase-5-integration-tests)
-- [ ] **SYN-P5-010** Relay Status Aggregator → [details](TASK-DETAIL.md#syn-p5-010-relay-status-aggregator)
+- [x] **SYN-P5-001** Relay Data-Plane HTTP Listener → [details](TASK-DETAIL.md#syn-p5-001-relay-data-plane-http-listener)
+- [x] **SYN-P5-002** Relay Pull Cache → [details](TASK-DETAIL.md#syn-p5-002-relay-pull-cache)
+- [x] **SYN-P5-003** Presence-Aware Slice Computation → [details](TASK-DETAIL.md#syn-p5-003-presence-aware-slice-computation)
+- [x] **SYN-P5-004** Cascade Fill Path → [details](TASK-DETAIL.md#syn-p5-004-cascade-fill-path)
+- [x] **SYN-P5-005** Proactive Relay Cache Warming → [details](TASK-DETAIL.md#syn-p5-005-proactive-relay-cache-warming)
+- [x] **SYN-P5-006** Relay Cache Disk-Watermark LRU GC → [details](TASK-DETAIL.md#syn-p5-006-relay-cache-disk-watermark-lru-gc)
+- [x] **SYN-P5-007** CAL Validation → [details](TASK-DETAIL.md#syn-p5-007-cal-validation)
+- [x] **SYN-P5-008** Test Framework Phase 5 Additions → [details](TASK-DETAIL.md#syn-p5-008-test-framework-phase-5-additions)
+- [x] **SYN-P5-009** Phase 5 Integration Tests → [details](TASK-DETAIL.md#syn-p5-009-phase-5-integration-tests)
+- [x] **SYN-P5-010** Relay Status Aggregator → [details](TASK-DETAIL.md#syn-p5-010-relay-status-aggregator)
 
 ---
 

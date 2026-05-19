@@ -1,0 +1,113 @@
+using SyncSystem.Contracts;
+
+namespace SyncSystem.Agent;
+
+public sealed class SyncAgentWorker : BackgroundService
+{
+    private readonly IHubProxy _hub;
+    private readonly StateMachineRunner _stateMachine;
+    private readonly AgentDb _db;
+    private readonly AgentSliceManager _sliceManager;
+    private readonly IConfiguration _config;
+    private readonly ILogger<SyncAgentWorker> _log;
+
+    public SyncAgentWorker(
+        IHubProxy hub,
+        StateMachineRunner stateMachine,
+        AgentDb db,
+        AgentSliceManager sliceManager,
+        IConfiguration config,
+        ILogger<SyncAgentWorker> log)
+    {
+        _hub = hub;
+        _stateMachine = stateMachine;
+        _db = db;
+        _sliceManager = sliceManager;
+        _config = config;
+        _log = log;
+    }
+
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        // Initialize DB
+        await _db.InitializeAsync(stoppingToken);
+
+        // Load cached slice (may be empty on first boot)
+        _sliceManager.LoadFromCache();
+
+        // Wire hub command handler
+        _hub.OnCommand += async cmd =>
+        {
+            _log.LogInformation("Enqueuing command {Action} {CommandId}", cmd.Action, cmd.CommandId);
+            await _stateMachine.CommandWriter.WriteAsync(cmd, stoppingToken);
+        };
+
+        // Build registration request once
+        var agentId = _config["AgentId"] ?? "unknown";
+        var capabilities = _config.GetSection("Capabilities").Get<List<string>>() ?? new List<string>();
+
+        async Task RegisterAsync(CancellationToken ct)
+        {
+            try
+            {
+                var installedVersions = await GetInstalledVersionsAsync(ct);
+                var request = new RegisterRequest(agentId, capabilities, installedVersions);
+                var response = await _hub.RegisterAsync(request, ct);
+                _log.LogInformation("Registered with master. AgentId={AgentId}", response.AssignedAgentId);
+
+                // Apply slice received during registration
+                if (response.Slice is not null && !string.IsNullOrEmpty(response.Slice.ConfigVersion))
+                {
+                    await _sliceManager.ApplyAsync(response.Slice, ct);
+                }
+            }
+            catch (OperationCanceledException) { }
+            catch (Exception ex)
+            {
+                _log.LogError(ex, "Registration failed");
+            }
+        }
+
+        // Re-register whenever SignalR reconnects (master restart scenario)
+        _hub.Reconnected += _ => RegisterAsync(stoppingToken);
+
+        // Connect with retry
+        while (!stoppingToken.IsCancellationRequested)
+        {
+            try
+            {
+                await _hub.ConnectAsync(stoppingToken);
+                break;
+            }
+            catch (OperationCanceledException) { return; }
+            catch (Exception ex)
+            {
+                _log.LogError(ex, "Failed to connect to master hub, retrying in 5s...");
+                await Task.Delay(TimeSpan.FromSeconds(5), stoppingToken);
+            }
+        }
+
+        // Initial registration
+        await RegisterAsync(stoppingToken);
+
+        // Wait until stopped
+        await stoppingToken.WhenCancelled();
+    }
+
+    private async Task<IReadOnlyList<InstalledVersionInfo>> GetInstalledVersionsAsync(CancellationToken ct)
+    {
+        var all = await _db.GetAllInstalledVersionsAsync(ct);
+        return all.Select(v => new InstalledVersionInfo(v.BundleId, v.Version, v.GroupHash, v.InstalledAt, "Active")).ToList();
+    }
+}
+
+// Extension to wait for cancellation token
+file static class CancellationTokenExtensions
+{
+    public static Task WhenCancelled(this CancellationToken ct)
+    {
+        var tcs = new TaskCompletionSource<bool>();
+        ct.Register(() => tcs.TrySetResult(true));
+        return tcs.Task;
+    }
+}

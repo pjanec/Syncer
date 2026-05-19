@@ -14,3 +14,6 @@ After each batch review and commiting don't forget to continue with creating nex
  and delegating the work to subagent, do not stop until all tasks are done!
 
 Do NOT use explorer sub-agent, always delegate the batches to Claude Sonnet 4.6 sub-agent.
+
+Note that you are the leader and you job is managing the development, writing code or fixing
+tests is NOT your job, you delegate that work to the develper sub-agent.

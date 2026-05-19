@@ -1,0 +1,176 @@
+using Microsoft.AspNetCore.SignalR;
+using SyncSystem.Contracts;
+using SyncSystem.Master.Models;
+using SyncSystem.Master.Services;
+
+namespace SyncSystem.Master.Hubs;
+
+public sealed class SyncHub : Hub
+{
+    private readonly IFleetState _fleet;
+    private readonly IIntentRepository _intentRepo;
+    private readonly ISnapshotWriter _snapshot;
+    private readonly IOperatorMessageQueue _messages;
+    private readonly IIntentDispatcher _dispatcher;
+    private readonly ISiteConfigStore _config;
+    private readonly TimeProvider _time;
+    private readonly ILogger<SyncHub> _log;
+
+    public SyncHub(
+        IFleetState fleet,
+        IIntentRepository intentRepo,
+        ISnapshotWriter snapshot,
+        IOperatorMessageQueue messages,
+        IIntentDispatcher dispatcher,
+        ISiteConfigStore config,
+        TimeProvider time,
+        ILogger<SyncHub> log)
+    {
+        _fleet = fleet;
+        _intentRepo = intentRepo;
+        _snapshot = snapshot;
+        _messages = messages;
+        _dispatcher = dispatcher;
+        _config = config;
+        _time = time;
+        _log = log;
+    }
+
+    public async Task<RegisterResponse> Register(RegisterRequest req)
+    {
+        var agentId = req.AgentId;
+        var connId = Context.ConnectionId;
+
+        _log.LogInformation("Agent {AgentId} registering (connection {ConnId})", agentId, connId);
+        _fleet.RegisterAgent(agentId, connId, req.Capabilities, req.CurrentVersions);
+
+        var pending = await _intentRepo.GetPendingForAgentAsync(agentId);
+        var replayed = new List<Command>();
+        foreach (var intent in pending)
+        {
+            // Re-dispatch based on current intent state
+            if (intent.State is "StagedOnAgent" or "Activating")
+                await _dispatcher.DispatchActivateAsync(intent, Context.ConnectionAborted);
+            else
+                await _dispatcher.DispatchStageAsync(intent, Context.ConnectionAborted);
+        }
+
+        _snapshot.MarkDirty();
+
+        var slice = _config.ComputeSlice(agentId);
+        return new RegisterResponse(agentId, _time.GetUtcNow(), replayed, slice);
+    }
+
+    public async Task ReportStatus(StatusReport report)
+    {
+        var agentId = _fleet.GetAgentIdForConnection(Context.ConnectionId);
+        if (agentId is null) return;
+
+        _fleet.UpdateBundleStatus(agentId, report);
+
+        // If agent reports ReadyToActivate → dispatch Activate
+        if (report.State == "ReadyToActivate")
+        {
+            // Find an intent in StagedOnAgent state for this agent/bundle
+            var intents = await _intentRepo.ListAsync(agentId: agentId, bundleId: report.BundleId);
+            var stagingIntent = intents.FirstOrDefault(i => i.State == "StagedOnAgent");
+            if (stagingIntent is not null)
+            {
+                _log.LogInformation("Dispatching Activate for intent {IntentId}", stagingIntent.IntentId);
+                await _dispatcher.DispatchActivateAsync(stagingIntent, Context.ConnectionAborted);
+            }
+        }
+    }
+
+    public async Task AckCommand(CommandAck ack)
+    {
+        _log.LogInformation("AckCommand: {CommandId} Result={Result}", ack.CommandId, ack.Result);
+
+        // Find the intent by command ID
+        var intent = await _intentRepo.FindByCommandIdAsync(ack.CommandId);
+        if (intent is null)
+        {
+            _log.LogWarning("AckCommand: unknown command {CommandId}", ack.CommandId);
+            return;
+        }
+
+        switch (ack.Result)
+        {
+            case "Received":
+                // Stage received
+                if (intent.State == "Staging")
+                    await _intentRepo.UpdateStateAsync(intent.IntentId, "Executing");
+                break;
+
+            case "Complete":
+                // CacheWarm intents: relay warmed its cache → mark Complete
+                if (intent.Kind == "CacheWarm" && ack.CommandId == intent.StageCommandId)
+                {
+                    await _intentRepo.UpdateStateAsync(intent.IntentId, "Complete");
+                    _log.LogInformation("CacheWarm intent {IntentId} complete for relay {AgentId}",
+                        intent.IntentId, intent.AgentId);
+                    break;
+                }
+
+                if (ack.CommandId == intent.StageCommandId
+                    && intent.State is "Staging" or "Executing")
+                {
+                    // Stage complete → dispatch Activate
+                    await _intentRepo.UpdateStateAsync(intent.IntentId, "StagedOnAgent");
+                    _log.LogInformation("Stage complete for intent {IntentId}, dispatching Activate", intent.IntentId);
+                    await _dispatcher.DispatchActivateAsync(intent, Context.ConnectionAborted);
+                }
+                else if (ack.CommandId == intent.ActivateCommandId
+                         && intent.State is "Activating" or "StagedOnAgent")
+                {
+                    // Activate complete → intent done
+                    await _intentRepo.UpdateStateAsync(intent.IntentId, "Complete");
+                    _log.LogInformation("Intent {IntentId} complete", intent.IntentId);
+                }
+                else if (ack.CommandId == intent.VerifyCommandId)
+                {
+                    // Verify complete → Succeeded
+                    await _intentRepo.UpdateStateAsync(intent.IntentId, "Succeeded");
+                    _log.LogInformation("Verify intent {IntentId} succeeded", intent.IntentId);
+                }
+                break;
+
+            case "Failed":
+                if (ack.CommandId == intent.VerifyCommandId)
+                {
+                    await _intentRepo.UpdateStateAsync(intent.IntentId, "VerificationFailed", ack.ErrorDetail);
+                    _log.LogWarning("Verify intent {IntentId} failed: {Detail}", intent.IntentId, ack.ErrorDetail);
+                }
+                else
+                {
+                    await _intentRepo.UpdateStateAsync(intent.IntentId, "Failed", ack.ErrorDetail);
+                    await _messages.EnqueueAsync(new OperatorMessage
+                    {
+                        MessageId = Guid.NewGuid().ToString(),
+                        Severity = "error",
+                        Title = "Transfer failed",
+                        Detail = ack.ErrorDetail ?? "No detail",
+                        CreatedAt = _time.GetUtcNow(),
+                    });
+                }
+                break;
+
+            case "NotApplicable":
+                // Activation not applicable (bundle not ready) — mark complete
+                if (ack.CommandId == intent.ActivateCommandId)
+                    await _intentRepo.UpdateStateAsync(intent.IntentId, "Complete");
+                break;
+        }
+    }
+
+    public override Task OnDisconnectedAsync(Exception? exception)
+    {
+        var agentId = _fleet.GetAgentIdForConnection(Context.ConnectionId);
+        if (agentId is not null)
+        {
+            _log.LogInformation("Agent {AgentId} disconnected", agentId);
+            _fleet.MarkUnreachable(agentId);
+        }
+        return base.OnDisconnectedAsync(exception);
+    }
+}

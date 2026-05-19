@@ -23,6 +23,26 @@ public sealed class TestFsLayout
         ArtifactsRoot = Path.Combine(testRoot, "_artifacts");
     }
 
+    public string AgentDataRoot(string agentId)    => Path.Combine(MachinesRoot, agentId, "data");
+    public string AgentLogsRoot(string agentId)    => Path.Combine(MachinesRoot, agentId, "logs");
+    public string AgentAppDataRoot(string agentId) => Path.Combine(MachinesRoot, agentId, "app-data");
+    /// <summary>Root of the relay agent's cache directory (Phase 5+).</summary>
+    public string RelayAgentRoot(string agentId)   => Path.Combine(MachinesRoot, agentId, "relay-cache");
+
+    // ── Phase 4 agent path helpers ─────────────────────────────────────────────
+
+    /// <summary>Path of the extracted directory for an agent's installed version.</summary>
+    public string AgentExtractedDir(string agentId, string bundleId, string version)
+        => Path.Combine(AgentDataRoot(agentId), "versions", bundleId, version, "extracted");
+
+    /// <summary>Path of the active junction for a bundle on an agent.</summary>
+    public string AgentActiveJunction(string agentId, string bundleId)
+        => Path.Combine(AgentDataRoot(agentId), "active", bundleId);
+
+    /// <summary>Path to the manifest.json for a bundle version on the NAS.</summary>
+    public string NasManifestPath(string bundleId, string version)
+        => Path.Combine(NasRoot, "bundles", bundleId, "versions", version, "manifest.json");
+
     public static string GlobalTestRoot() =>
         Environment.GetEnvironmentVariable("SYNC_TEST_ROOT")
             ?? Path.Combine(Path.GetTempPath(), "SyncSystem.Tests");

@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "dgSpecHash": "5hQCEyjZS6UvGm5cDHQ5yJrW4X7cMwxI8uZzjEPfy1LIY3NHXMZoZ16dk0L091AG7k1hqgMDgw9gPjy3takFAQ==",
+  "dgSpecHash": "EU5r+mKN6FjV0qp95lS4Mq2KT3HQjJODuL+E0zn7BjvOwrf4CiTd+bAhBRsQJkLsOMiN2/utgcR4ZmJxjKAgEA==",
   "success": true,
   "projectFilePath": "D:\\Work\\Syncer\\test\\SyncSystem.Publish.Cli.Tests\\SyncSystem.Publish.Cli.Tests.csproj",
   "expectedPackageFiles": [

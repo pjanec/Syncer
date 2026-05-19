@@ -1,0 +1,229 @@
+namespace SyncSystem.Tests.Integration.Framework;
+
+public static class TestClusterTopologyBuilder
+{
+    public static TestClusterTopology Minimal() => new()
+    {
+        AgentCount = 1,
+        AgentIds   = ["SIM-01"],
+        SnapshotIntervalSeconds = 5,
+    };
+
+    public static TestClusterTopology WithAgents(params string[] agentIds) => new()
+    {
+        AgentCount = agentIds.Length,
+        AgentIds   = agentIds,
+        SnapshotIntervalSeconds = 5,
+    };
+
+    public static TestClusterTopology FiveAgents() =>
+        WithAgents("SIM-01", "SIM-02", "SIM-03", "SIM-04", "SIM-05");
+
+    // Phase 3 builders
+
+    /// <summary>Two agents in segment "master-segment": SIM-01[42,43] caps["sim","trainer"], SIM-02[44,45] caps["sim"].</summary>
+    public static TestClusterTopology MultiLogicalNode() => new()
+    {
+        AgentCount = 2,
+        AgentIds   = ["SIM-01", "SIM-02"],
+        SnapshotIntervalSeconds = 5,
+        Segments = [new SegmentDef("master-segment", ["SIM-01", "SIM-02"])],
+        LogicalNodeAssignments = new() { ["SIM-01"] = [42, 43], ["SIM-02"] = [44, 45] },
+        Capabilities = new() { ["SIM-01"] = ["sim", "trainer"], ["SIM-02"] = ["sim"] },
+    };
+
+    /// <summary>Two segments, two agents each.</summary>
+    public static TestClusterTopology TwoSegments() => new()
+    {
+        AgentCount = 4,
+        AgentIds   = ["SIM-01", "SIM-02", "SIM-03", "SIM-04"],
+        SnapshotIntervalSeconds = 5,
+        Segments =
+        [
+            new SegmentDef("seg-a", ["SIM-01", "SIM-02"]),
+            new SegmentDef("seg-b", ["SIM-03", "SIM-04"]),
+        ],
+        LogicalNodeAssignments = new()
+        {
+            ["SIM-01"] = [1],
+            ["SIM-02"] = [2],
+            ["SIM-03"] = [3],
+            ["SIM-04"] = [4],
+        },
+        Capabilities = new()
+        {
+            ["SIM-01"] = ["content"],
+            ["SIM-02"] = ["content"],
+            ["SIM-03"] = ["content"],
+            ["SIM-04"] = ["content"],
+        },
+    };
+
+    /// <summary>Empty topology (no segments or logical nodes defined).</summary>
+    public static TestClusterTopology Empty() => new()
+    {
+        AgentCount = 0,
+        AgentIds   = [],
+        SnapshotIntervalSeconds = 5,
+    };
+
+    /// <summary>N agents with IDs SIM-01..SIM-{n:D2}.</summary>
+    public static TestClusterTopology MasterPlusAgents(int n)
+    {
+        var ids = Enumerable.Range(1, n).Select(i => $"SIM-{i:D2}").ToArray();
+        return WithAgents(ids);
+    }
+
+    // Phase 5 builders ────────────────────────────────────────────────────────
+
+    /// <summary>
+    /// 1 relay (REL-A) + <paramref name="agentCount"/> work-agents (SIM-A1..SIM-AN), all in seg-A.
+    /// </summary>
+    public static TestClusterTopology OneSegmentWithRelay(int agentCount)
+    {
+        var workIds = Enumerable.Range(1, agentCount).Select(i => $"SIM-A{i}").ToArray();
+        var allIds  = workIds; // relay is managed separately by TestCluster
+        return new TestClusterTopology
+        {
+            AgentCount = workIds.Length,
+            AgentIds   = workIds,
+            SnapshotIntervalSeconds = 5,
+            Segments =
+            [
+                new SegmentDef("seg-A", workIds, RelayAgentId: "REL-A"),
+            ],
+            RelayDefs =
+            [
+                new RelayDef("REL-A", "seg-A"),
+            ],
+            Capabilities = workIds.ToDictionary(id => id, _ => new[] { "content" }),
+        };
+    }
+
+    /// <summary>
+    /// 2 segments: seg-A (REL-A + agentsA work-agents) and seg-B (REL-B + agentsB work-agents).
+    /// </summary>
+    public static TestClusterTopology TwoSegmentsWithRelays(int agentsA, int agentsB)
+    {
+        var idsA = Enumerable.Range(1, agentsA).Select(i => $"SIM-A{i}").ToArray();
+        var idsB = Enumerable.Range(1, agentsB).Select(i => $"SIM-B{i}").ToArray();
+        var allWork = idsA.Concat(idsB).ToArray();
+        return new TestClusterTopology
+        {
+            AgentCount = allWork.Length,
+            AgentIds   = allWork,
+            SnapshotIntervalSeconds = 5,
+            Segments =
+            [
+                new SegmentDef("seg-A", idsA, RelayAgentId: "REL-A"),
+                new SegmentDef("seg-B", idsB, RelayAgentId: "REL-B"),
+            ],
+            RelayDefs =
+            [
+                new RelayDef("REL-A", "seg-A"),
+                new RelayDef("REL-B", "seg-B"),
+            ],
+            Capabilities = allWork.ToDictionary(id => id, _ => new[] { "content" }),
+        };
+    }
+
+    /// <summary>Set UpstreamReadDelayMs for a specific relay agent (to test coalescing).</summary>
+    public static TestClusterTopology WithRelayUpstreamDelayMs(this TestClusterTopology topo,
+                                                                string relayAgentId, int delayMs)
+    {
+        var overrides = new Dictionary<string, Dictionary<string, string>>(topo.RelayConfigOverrides);
+        if (!overrides.TryGetValue(relayAgentId, out var relayOv))
+        {
+            relayOv = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            overrides[relayAgentId] = relayOv;
+        }
+        relayOv["Cache__UpstreamReadDelayMs"] = delayMs.ToString();
+        return topo with { RelayConfigOverrides = overrides };
+    }
+
+    /// <summary>
+    /// Set arbitrary relay env-var overrides via a <see cref="RelayTestConfig"/> builder action.
+    /// </summary>
+    public static TestClusterTopology WithRelayConfig(this TestClusterTopology topo,
+        string relayAgentId, Action<RelayTestConfig> configure)
+    {
+        var cfg = new RelayTestConfig();
+        configure(cfg);
+        var overrides = new Dictionary<string, Dictionary<string, string>>(topo.RelayConfigOverrides);
+        if (!overrides.TryGetValue(relayAgentId, out var relayOv))
+        {
+            relayOv = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            overrides[relayAgentId] = relayOv;
+        }
+        foreach (var kv in cfg.ToEnvVars())
+            relayOv[kv.Key] = kv.Value;
+        return topo with { RelayConfigOverrides = overrides };
+    }
+
+    /// <summary>Sets Relay:StatusPollIntervalSeconds in master config overrides.</summary>
+    public static TestClusterTopology WithRelayStatusPollInterval(
+        this TestClusterTopology topo, int seconds)
+        => topo.WithMasterConfig(d => d["Relay__StatusPollIntervalSeconds"] = seconds.ToString());
+
+    /// <summary>
+    /// N segments, each with one relay and M work agents.
+    /// Relays: REL-A, REL-B, … Agents: SIM-A1..SIM-An, SIM-B1..SIM-Bn, …
+    /// </summary>
+    public static TestClusterTopology FullCascade(int segmentCount, int agentsPerSegment)
+    {
+        var segments = new List<SegmentDef>();
+        var relays   = new List<RelayDef>();
+        var allWork  = new List<string>();
+        var caps     = new Dictionary<string, string[]>();
+
+        for (var s = 0; s < segmentCount; s++)
+        {
+            var letter  = (char)('A' + s);
+            var segId   = $"seg-{letter}";
+            var relayId = $"REL-{letter}";
+            var workIds = Enumerable.Range(1, agentsPerSegment)
+                .Select(i => $"SIM-{letter}{i}")
+                .ToArray();
+
+            segments.Add(new SegmentDef(segId, workIds, RelayAgentId: relayId));
+            relays.Add(new RelayDef(relayId, segId));
+            allWork.AddRange(workIds);
+            foreach (var id in workIds) caps[id] = ["content"];
+        }
+
+        return new TestClusterTopology
+        {
+            AgentCount = allWork.Count,
+            AgentIds   = allWork.ToArray(),
+            SnapshotIntervalSeconds = 5,
+            Segments   = segments.ToArray(),
+            RelayDefs  = relays.ToArray(),
+            Capabilities = caps,
+        };
+    }
+}
+
+// ── Relay test config helper ─────────────────────────────────────────────────
+
+/// <summary>Fluent config builder for relay-specific environment variable overrides.</summary>
+public sealed class RelayTestConfig
+{
+    public double? MaxCacheGb          { get; set; }
+    public int?    WatermarkPercent    { get; set; }
+    public int?    MinCacheAgeMinutes  { get; set; }
+    public bool?   GcEnabled           { get; set; }
+    public int?    UpstreamReadDelayMs { get; set; }
+    public int?    TrashSweepIntervalSeconds { get; set; }
+
+    public IReadOnlyDictionary<string, string> ToEnvVars()
+    {
+        var d = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        if (MaxCacheGb.HasValue)         d["Cache__MaxCacheGB"]             = MaxCacheGb.Value.ToString("F6", System.Globalization.CultureInfo.InvariantCulture);
+        if (WatermarkPercent.HasValue)   d["Cache__WatermarkPercent"]       = WatermarkPercent.Value.ToString();
+        if (MinCacheAgeMinutes.HasValue) d["Cache__MinCacheAgeMinutes"]     = MinCacheAgeMinutes.Value.ToString();
+        if (GcEnabled.HasValue)          d["Cache__GcEnabled"]              = GcEnabled.Value.ToString();
+        if (UpstreamReadDelayMs.HasValue) d["Cache__UpstreamReadDelayMs"]   = UpstreamReadDelayMs.Value.ToString();
+        if (TrashSweepIntervalSeconds.HasValue) d["Cache__TrashSweepIntervalSeconds"] = TrashSweepIntervalSeconds.Value.ToString();
+        return d;
+    }
+}

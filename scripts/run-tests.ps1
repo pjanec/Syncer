@@ -20,7 +20,7 @@
 #>
 [CmdletBinding()]
 param(
-    [int]    $Phase           = 0,
+    [string] $Phase           = "",
     [switch] $NoBuild,
     [switch] $KeepArtifacts,
     [string] $Configuration  = "Release"
@@ -35,7 +35,7 @@ $null = New-Item -ItemType Directory -Force -Path $resultsDir
 
 Write-Host "=== SyncSystem Test Runner ===" -ForegroundColor Cyan
 Write-Host "Configuration : $Configuration"
-Write-Host "Phase filter  : $(if ($Phase -gt 0) { $Phase } else { 'all' })"
+Write-Host "Phase filter  : $(if ($Phase) { $Phase } else { 'all' })"
 Write-Host "Results dir   : $resultsDir"
 Write-Host ""
 
@@ -55,10 +55,14 @@ if (-not $NoBuild) {
 
 # ── Test filter ────────────────────────────────────────────────────────────────
 $filterArg = @()
-if ($Phase -gt 0) {
-    # xUnit trait filter syntax: for [Trait("Phase","1")] use "Phase=1"
-    $filterArg = @("--filter", "Phase=$Phase")
+if ($Phase -eq "1") {
+    $filterArg = @("--filter", "Phase=1")
+} elseif ($Phase -eq "2") {
+    $filterArg = @("--filter", "Phase=2")
+} elseif ($Phase -eq "1-2" -or $Phase -eq "1,2") {
+    $filterArg = @("--filter", "Phase=1|Phase=2")
 }
+# Empty $Phase = run all tests (no filter)
 
 # ── Run tests ──────────────────────────────────────────────────────────────────
 Write-Host "`nRunning tests..." -ForegroundColor Yellow

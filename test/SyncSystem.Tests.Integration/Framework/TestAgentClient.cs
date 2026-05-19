@@ -1,0 +1,101 @@
+using System.Net.Http.Json;
+using System.Text.Json;
+using SyncSystem.Contracts;
+
+namespace SyncSystem.Tests.Integration.Framework;
+
+/// <summary>HTTP client for the agent's test endpoints.</summary>
+public sealed class TestAgentClient : IDisposable
+{
+    private readonly HttpClient _http;
+    private readonly string _agentId;
+
+    public string AgentId  => _agentId;
+    public string BaseUrl  { get; }
+
+    public TestAgentClient(string agentId, string testApiBase)
+    {
+        _agentId = agentId;
+        BaseUrl  = testApiBase;
+        _http    = new HttpClient { BaseAddress = new Uri(testApiBase) };
+    }
+
+    public async Task<bool> HealthAsync(CancellationToken ct = default)
+    {
+        try
+        {
+            var r = await _http.GetAsync("/api/test/health", ct);
+            return r.IsSuccessStatusCode;
+        }
+        catch { return false; }
+    }
+
+    public async Task<AgentStateDump?> GetAgentStateAsync(CancellationToken ct = default)
+    {
+        var r = await _http.GetAsync("/api/test/state/agent", ct);
+        if (!r.IsSuccessStatusCode) return null;
+        return await r.Content.ReadFromJsonAsync<AgentStateDump>(ct);
+    }
+
+    public async Task<JsonElement?> GetAgentStateJsonAsync(CancellationToken ct = default)
+    {
+        var r = await _http.GetAsync("/api/test/state/agent", ct);
+        if (!r.IsSuccessStatusCode) return null;
+        return await r.Content.ReadFromJsonAsync<JsonElement>(ct);
+    }
+
+    public async Task<AgentSlice?> GetSliceAsync(CancellationToken ct = default)
+    {
+        var r = await _http.GetAsync("/api/test/state/agent/slice", ct);
+        if (!r.IsSuccessStatusCode) return null;
+        return await r.Content.ReadFromJsonAsync<AgentSlice>(ct);
+    }
+
+    public async Task<BundleStateSummary?> GetBundleStateAsync(string bundleId, CancellationToken ct = default)
+    {
+        var r = await _http.GetAsync($"/api/test/bundles/{bundleId}/state", ct);
+        if (r.StatusCode == System.Net.HttpStatusCode.NotFound) return null;
+        r.EnsureSuccessStatusCode();
+        return await r.Content.ReadFromJsonAsync<BundleStateSummary>(ct);
+    }
+
+    public Task<AgentStateDump?> GetStateAsync(CancellationToken ct = default)
+        => GetAgentStateAsync(ct);
+
+    public async Task<HttpResponseMessage> ShutdownAsync(CancellationToken ct = default)
+        => await _http.PostAsync("/api/test/shutdown", new StringContent(""), ct);
+
+    /// <summary>Retrieves relay cache state from /api/cache/status (relay agents only).</summary>
+    public async Task<CacheStateDump?> GetCacheStateAsync(CancellationToken ct = default)
+    {
+        var r = await _http.GetAsync("/api/cache/status", ct);
+        if (!r.IsSuccessStatusCode) return null;
+        return await r.Content.ReadFromJsonAsync<CacheStateDump>(
+            new JsonSerializerOptions { PropertyNameCaseInsensitive = true }, ct);
+    }
+
+    /// <summary>Injects a network failure rule into the agent's test endpoint (relay agents only).</summary>
+    public async Task<NetworkFailureRule> InjectNetworkFailureAsync(
+        NetworkFailureRule rule, CancellationToken ct = default)
+    {
+        var dto = new
+        {
+            ruleId      = rule.RuleId,
+            pathPattern = rule.PathPattern,
+            action      = rule.Action.ToString(),
+            afterBytes  = rule.AfterBytes,
+            delayMs     = rule.DelayMs,
+            status      = rule.Status,
+            matchCount  = rule.MatchCount,
+        };
+        var r = await _http.PostAsJsonAsync("/api/test/inject/network-failure", dto, ct);
+        r.EnsureSuccessStatusCode();
+        var responseJson = await r.Content.ReadFromJsonAsync<JsonElement>(ct);
+        var ruleId = responseJson.TryGetProperty("ruleId", out var ruleIdProp)
+            ? Guid.Parse(ruleIdProp.GetString()!)
+            : rule.RuleId;
+        return rule with { RuleId = ruleId };
+    }
+
+    public void Dispose() => _http.Dispose();
+}

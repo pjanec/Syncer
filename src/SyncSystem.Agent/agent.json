@@ -1,0 +1,34 @@
+{
+  "AgentId": "agent-001",
+  "MasterUrl": "http://localhost:5100",
+  "IsRelay": false,
+  "DataPlaneUrl": "",
+  "Paths": {
+    "DataRoot": "",
+    "AppDataRoot": "",
+    "LogsRoot": "",
+    "RelayCacheRoot": ""
+  },
+  "Capabilities": [ "atomic-directory-swap" ],
+  "Cache": {
+    "MaxConcurrentFills": 4,
+    "FillBufferSizeBytes": 4194304,
+    "MaxFillRetries": 3,
+    "TrashRetentionHours": 24,
+    "UpstreamReadDelayMs": 0,
+    "GcEnabled": false
+  },
+  "Logging": {
+    "MinimumLevel": {
+      "Default": "Information",
+      "Override": {
+        "Microsoft": "Warning",
+        "System": "Warning"
+      }
+    }
+  },
+  "Testing": {
+    "Enabled": false,
+    "ListenPort": 0
+  }
+}

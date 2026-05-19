@@ -1,0 +1,222 @@
+using SyncSystem.Contracts;
+using SyncSystem.Master.Models;
+using System.Text;
+using System.Text.Json;
+
+namespace SyncSystem.Master.Services;
+
+public interface ISnapshotWriter
+{
+    void MarkDirty();
+    DateTimeOffset? DirtyAt { get; }
+    bool IsDirty { get; }
+    Task FlushAsync(CancellationToken ct);
+}
+
+public sealed class SnapshotWriter : ISnapshotWriter
+{
+    private volatile bool _dirty;
+    private DateTimeOffset? _dirtyAt;
+    private readonly string _snapshotPath;
+    private readonly IServiceProvider _sp;
+    private readonly TimeProvider _time;
+    private readonly ILogger<SnapshotWriter> _log;
+    private readonly object _lock = new();
+
+    // Resolved lazily to break circular DI dependencies
+    private IBundleRegistry BundleRegistry => _sp.GetRequiredService<IBundleRegistry>();
+    private IPublishedVersionStore VersionStore => _sp.GetRequiredService<IPublishedVersionStore>();
+    private IIntentRepository IntentRepo => _sp.GetRequiredService<IIntentRepository>();
+    private IOperatorMessageQueue Messages => _sp.GetRequiredService<IOperatorMessageQueue>();
+    private IFleetState Fleet => _sp.GetRequiredService<IFleetState>();
+
+    public SnapshotWriter(
+        IConfiguration config,
+        IServiceProvider sp,
+        TimeProvider time,
+        ILogger<SnapshotWriter> log)
+    {
+        _snapshotPath = config["Snapshot:Path"] ?? "";
+        _sp = sp;
+        _time = time;
+        _log = log;
+    }
+
+    public void MarkDirty()
+    {
+        lock (_lock)
+        {
+            if (!_dirty) _dirtyAt = _time.GetUtcNow();
+            _dirty = true;
+        }
+    }
+
+    public DateTimeOffset? DirtyAt => _dirtyAt;
+    public bool IsDirty => _dirty;
+
+    public async Task FlushAsync(CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(_snapshotPath)) return;
+
+        try
+        {
+            var dir = Path.GetDirectoryName(_snapshotPath);
+            if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+
+            var state = BuildSnapshot();
+            var options = new JsonSerializerOptions
+            {
+                WriteIndented = true,
+                PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+            };
+            var json = JsonSerializer.Serialize(state, options);
+            var tmp = _snapshotPath + ".tmp";
+            await File.WriteAllTextAsync(tmp, json, Encoding.UTF8, ct);
+            File.Move(tmp, _snapshotPath, overwrite: true);
+
+            lock (_lock)
+            {
+                _dirty = false;
+                _dirtyAt = null;
+            }
+        }
+        catch (OperationCanceledException) { throw; }
+        catch (Exception ex)
+        {
+            _log.LogError(ex, "Failed to write snapshot to {Path}", _snapshotPath);
+        }
+    }
+
+    private SnapshotDocument BuildSnapshot()
+    {
+        return new SnapshotDocument
+        {
+            SchemaVersion = 2,
+            SnapshotAt = _time.GetUtcNow(),
+            Bundles = BundleRegistry.ListAll().Select(b => new BundleSnapshot
+            {
+                BundleId = b.BundleId,
+                DataCategory = b.DataCategory,
+                DefaultScope = b.DefaultScope,
+                ActivationMode = b.ActivationMode,
+                RetentionCount = b.RetentionCount,
+                StaleAfter = b.StaleAfter,
+                ChunkSizeBytes = b.ChunkSizeBytes,
+                ScopeSpec = b.ScopeSpec,
+            }).ToList(),
+            PublishedVersions = VersionStore.GetAll().Select(v => new VersionSnapshot
+            {
+                BundleId = v.BundleId,
+                Version = v.Version,
+                PublishedAt = v.PublishedAt,
+                GroupHash = v.GroupHash,
+                ManifestPath = v.ManifestPath,
+            }).ToList(),
+            Intents = IntentRepo.GetAll().Select(i => new IntentSnapshot
+            {
+                IntentId = i.IntentId,
+                AgentId = i.AgentId,
+                BundleId = i.BundleId,
+                Version = i.Version,
+                State = i.State,
+                StageCommandId = i.StageCommandId,
+                ActivateCommandId = i.ActivateCommandId,
+                CreatedAt = i.CreatedAt,
+                UpdatedAt = i.UpdatedAt,
+                TargetType = i.TargetType,
+                SourceGroupId = i.SourceGroupId,
+                History = i.History.Select(h => new HistorySnapshot
+                {
+                    At = h.At,
+                    State = h.State,
+                    Detail = h.Detail,
+                }).ToList(),
+            }).ToList(),
+            Messages = Messages.GetAll().Select(m => new MessageSnapshot
+            {
+                MessageId = m.MessageId,
+                Severity = m.Severity,
+                Title = m.Title,
+                Detail = m.Detail,
+                CreatedAt = m.CreatedAt,
+                Dismissed = m.Dismissed,
+            }).ToList(),
+            Membership = Fleet.GetAllMemberships()
+                .Where(m => m.GroupId is not null)
+                .Select(m => new MembershipSnapshot { AgentId = m.AgentId, GroupId = m.GroupId! })
+                .ToList(),
+        };
+    }
+}
+
+public sealed class SnapshotDocument
+{
+    public int SchemaVersion { get; set; } = 2;
+    public DateTimeOffset SnapshotAt { get; set; }
+    public List<BundleSnapshot> Bundles { get; set; } = new();
+    public List<VersionSnapshot> PublishedVersions { get; set; } = new();
+    public List<IntentSnapshot> Intents { get; set; } = new();
+    public List<MessageSnapshot> Messages { get; set; } = new();
+    // Phase 3
+    public List<MembershipSnapshot> Membership { get; set; } = new();
+}
+
+public sealed class BundleSnapshot
+{
+    public string BundleId { get; set; } = "";
+    public string DataCategory { get; set; } = "";
+    public string DefaultScope { get; set; } = "";
+    public string ActivationMode { get; set; } = "";
+    public int RetentionCount { get; set; }
+    public string StaleAfter { get; set; } = "";
+    public int ChunkSizeBytes { get; set; }
+    public SyncSystem.Contracts.BundleScopeSpec? ScopeSpec { get; set; }
+}
+
+public sealed class VersionSnapshot
+{
+    public string BundleId { get; set; } = "";
+    public string Version { get; set; } = "";
+    public DateTimeOffset PublishedAt { get; set; }
+    public string GroupHash { get; set; } = "";
+    public string ManifestPath { get; set; } = "";
+}
+
+public sealed class IntentSnapshot
+{
+    public string IntentId { get; set; } = "";
+    public string AgentId { get; set; } = "";
+    public string BundleId { get; set; } = "";
+    public string Version { get; set; } = "";
+    public string State { get; set; } = "";
+    public string? StageCommandId { get; set; }
+    public string? ActivateCommandId { get; set; }
+    public DateTimeOffset CreatedAt { get; set; }
+    public DateTimeOffset UpdatedAt { get; set; }
+    public string? TargetType { get; set; }
+    public string? SourceGroupId { get; set; }
+    public List<HistorySnapshot> History { get; set; } = new();
+}
+
+public sealed class HistorySnapshot
+{
+    public DateTimeOffset At { get; set; }
+    public string State { get; set; } = "";
+    public string? Detail { get; set; }
+}
+
+public sealed class MessageSnapshot
+{
+    public string MessageId { get; set; } = "";
+    public string Severity { get; set; } = "";
+    public string Title { get; set; } = "";
+    public string Detail { get; set; } = "";
+    public DateTimeOffset CreatedAt { get; set; }
+    public bool Dismissed { get; set; }
+}
+
+public sealed class MembershipSnapshot
+{
+    public string AgentId { get; set; } = "";
+    public string GroupId { get; set; } = "";
+}

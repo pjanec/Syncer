@@ -1,0 +1,462 @@
+using System.Threading.Channels;
+using SyncSystem.Cache;
+using SyncSystem.Contracts;
+using SyncSystem.Manifest;
+
+namespace SyncSystem.Agent;
+
+public sealed class StateMachineRunner : BackgroundService
+{
+    private readonly Channel<Command> _channel;
+    private readonly IHubProxy _hub;
+    private readonly AgentDb _db;
+    private readonly ITransferEngine _transfer;
+    private readonly IZipExtractVerifier _verifier;
+    private readonly IActivator _activator;
+    private readonly AgentSliceManager _sliceManager;
+    private readonly IConfiguration _config;
+    private readonly TimeProvider _time;
+    private readonly ILogger<StateMachineRunner> _log;
+    private readonly ICacheCoordinator? _relayCache;
+
+    public ChannelWriter<Command> CommandWriter => _channel.Writer;
+
+    private const int MaxStageRetries = 3;
+
+    public StateMachineRunner(
+        IHubProxy hub,
+        AgentDb db,
+        ITransferEngine transfer,
+        IZipExtractVerifier verifier,
+        IActivator activator,
+        AgentSliceManager sliceManager,
+        IConfiguration config,
+        TimeProvider time,
+        ILogger<StateMachineRunner> log,
+        ICacheCoordinator? relayCache = null)
+    {
+        _hub          = hub;
+        _db           = db;
+        _transfer     = transfer;
+        _verifier     = verifier;
+        _activator    = activator;
+        _sliceManager = sliceManager;
+        _config       = config;
+        _time         = time;
+        _log          = log;
+        _relayCache   = relayCache;
+
+        _channel = Channel.CreateUnbounded<Command>(new UnboundedChannelOptions
+        {
+            SingleReader = true,
+        });
+    }
+
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        _log.LogInformation("StateMachineRunner started");
+
+        await foreach (var cmd in _channel.Reader.ReadAllAsync(stoppingToken))
+        {
+            try
+            {
+                switch (cmd.Action)
+                {
+                    case "Stage":
+                        await HandleStageAsync(cmd, stoppingToken);
+                        break;
+                    case "Activate":
+                        await HandleActivateAsync(cmd, stoppingToken);
+                        break;
+                    case "Cancel":
+                        await HandleCancelAsync(cmd, stoppingToken);
+                        break;
+                    case "Verify":
+                        await HandleVerifyAsync(cmd, stoppingToken);
+                        break;
+                    case "CacheWarm":
+                        await HandleCacheWarmAsync(cmd, stoppingToken);
+                        break;
+                    default:
+                        _log.LogWarning("Unknown command action: {Action}", cmd.Action);
+                        break;
+                }
+            }
+            catch (OperationCanceledException) { break; }
+            catch (Exception ex)
+            {
+                _log.LogError(ex, "Unhandled error in state machine for command {CommandId}", cmd.CommandId);
+                await SafeAckAsync(cmd.CommandId, "Failed", ex.Message, stoppingToken);
+            }
+        }
+
+        _log.LogInformation("StateMachineRunner stopped");
+    }
+
+    private async Task HandleStageAsync(Command cmd, CancellationToken ct)
+    {
+        _log.LogInformation("Handling Stage: {CommandId} bundle={BundleId} ver={Version}", cmd.CommandId, cmd.BundleId ?? "", cmd.Version ?? "");
+
+        if (string.IsNullOrWhiteSpace(cmd.BundleId) || string.IsNullOrWhiteSpace(cmd.Version))
+        {
+            await SafeAckAsync(cmd.CommandId, "Failed", "Missing BundleId or Version", ct);
+            return;
+        }
+
+        var bundleId = cmd.BundleId!;
+        var version  = cmd.Version!;
+
+        // Persist intent
+        await _db.UpsertPendingIntentAsync(new PendingIntentRow
+        {
+            CommandId  = cmd.CommandId,
+            Kind       = "Stage",
+            BundleId   = bundleId,
+            Version    = version,
+            SourceUrl  = "",   // URL is resolved dynamically from slice; not stored
+            State      = "Received",
+            ReceivedAt = _time.GetUtcNow(),
+            UpdatedAt  = _time.GetUtcNow(),
+        }, ct);
+
+        await SafeAckAsync(cmd.CommandId, "Received", null, ct);
+
+        // Update bundle state: Staging
+        await _db.UpsertBundleStateAsync(new BundleStateRow
+        {
+            BundleId      = bundleId,
+            State         = "Staging",
+            StagedVersion = version,
+            UpdatedAt     = _time.GetUtcNow(),
+        }, ct);
+
+        var dataRoot = _config["Paths:DataRoot"] ?? AppContext.BaseDirectory;
+
+        // Paths (bundle.zip URL is resolved from current slice on each retry attempt)
+        var stagingPath         = Path.Combine(dataRoot, "staging",  bundleId, version, "bundle.zip");
+        var versionDir          = Path.Combine(dataRoot, "versions", bundleId, version);
+        var extractedDir        = Path.Combine(versionDir, "extracted");
+        var versionManifestPath = Path.Combine(versionDir, "manifest.json");
+
+        // Retry loop
+        Exception? lastEx = null;
+        for (int attempt = 1; attempt <= MaxStageRetries; attempt++)
+        {
+            // Re-read the current upstream URL at the start of each attempt (relay may have changed)
+            var baseUrl       = _sliceManager.Current.DataSource.Url;
+            var bundleZipUrl  = $"{baseUrl}/content/bundles/{bundleId}/{version}/bundle.zip";
+            var manifestUrl   = $"{baseUrl}/content/bundles/{bundleId}/{version}/manifest.json";
+
+            try
+            {
+                _log.LogInformation("Stage attempt {Attempt}/{Max} for {BundleId}@{Version} from {Url}",
+                    attempt, MaxStageRetries, bundleId, version, baseUrl);
+
+                // Step 1: fetch manifest
+                var manifestBytes = await FetchManifestAsync(manifestUrl, ct);
+                var manifest      = ManifestSerializer.Deserialize(manifestBytes);
+
+                // Write manifest for reference
+                Directory.CreateDirectory(versionDir);
+                await File.WriteAllBytesAsync(versionManifestPath, manifestBytes, ct);
+
+                // Step 2: download bundle.zip to staging (with resume)
+                var jobRow = await _db.GetOrCreateTransferJobAsync(
+                    cmd.CommandId, bundleId, version, bundleZipUrl, stagingPath, ct);
+
+                var job = new TransferJob(
+                    CommandId:       cmd.CommandId,
+                    BundleId:        bundleId,
+                    Version:         version,
+                    SourceUrl:       bundleZipUrl,
+                    StagingPath:     stagingPath,
+                    BytesDownloaded: jobRow.BytesDone);
+
+                var transferResult = await _transfer.DownloadAsync(
+                    job,
+                    new Progress<TransferProgress>(p =>
+                    {
+                        _ = _db.UpdateTransferJobProgressAsync(cmd.CommandId, p.BytesPulled, p.BytesTotal, "Active", CancellationToken.None);
+                    }),
+                    ct);
+
+                if (!transferResult.Success)
+                {
+                    var msg = transferResult.ErrorDetail ?? "Transfer failed";
+                    if (transferResult.Permanent)
+                        throw new InvalidOperationException($"Permanent transfer error: {msg}");
+                    throw new IOException($"Transient transfer error: {msg}");
+                }
+
+                await _db.UpdateTransferJobProgressAsync(
+                    cmd.CommandId, transferResult.BytesPulled, transferResult.BytesPulled, "Complete", ct);
+
+                // Step 3: extract and verify
+                if (Directory.Exists(extractedDir)) Directory.Delete(extractedDir, recursive: true);
+
+                var verifyResult = await _verifier.ExtractAndVerifyAsync(
+                    stagingPath,
+                    manifest,
+                    extractedDir,
+                    new Progress<(long extracted, long total)>(p =>
+                        _log.LogDebug("Extracting: {Done}/{Total}", p.extracted, p.total)),
+                    ct);
+
+                if (!verifyResult.Success)
+                    throw new InvalidDataException($"Verification failed: {verifyResult.Detail}");
+
+                // Step 4: move zip to versions dir (alongside extracted/)
+                var destZipPath = Path.Combine(versionDir, "bundle.zip");
+                if (File.Exists(destZipPath)) File.Delete(destZipPath);
+                File.Move(stagingPath, destZipPath);
+
+                lastEx = null;
+                break;
+            }
+            catch (OperationCanceledException) { throw; }
+            catch (Exception ex) when (ex is InvalidOperationException)
+            {
+                // Permanent error — no retry
+                lastEx = ex;
+                _log.LogError(ex, "Permanent stage failure for {BundleId}@{Version}", bundleId, version);
+                break;
+            }
+            catch (Exception ex)
+            {
+                lastEx = ex;
+                _log.LogWarning(ex, "Stage attempt {Attempt} failed for {BundleId}@{Version}",
+                    attempt, bundleId, version);
+                if (attempt < MaxStageRetries)
+                    await Task.Delay(TimeSpan.FromSeconds(attempt * 2), ct);
+            }
+        }
+
+        if (lastEx is not null)
+        {
+            await _db.UpdatePendingIntentStateAsync(cmd.CommandId, "Failed", ct);
+            await _db.UpsertBundleStateAsync(new BundleStateRow
+            {
+                BundleId  = bundleId,
+                State     = "StageFailed",
+                UpdatedAt = _time.GetUtcNow(),
+            }, ct);
+            await SafeAckAsync(cmd.CommandId, "Failed", lastEx.Message, ct);
+            return;
+        }
+
+        // Record installed version
+        await _db.UpsertInstalledVersionAsync(new InstalledVersionRow
+        {
+            BundleId    = bundleId,
+            Version     = version,
+            GroupHash   = "",
+            LocalPath   = versionDir,
+            InstalledAt = _time.GetUtcNow(),
+        }, ct);
+
+        await _db.UpsertBundleStateAsync(new BundleStateRow
+        {
+            BundleId      = bundleId,
+            State         = "ReadyToActivate",
+            StagedVersion = version,
+            UpdatedAt     = _time.GetUtcNow(),
+        }, ct);
+
+        await _db.UpdatePendingIntentStateAsync(cmd.CommandId, "Complete", ct);
+
+        // Report ReadyToActivate
+        await SafeReportAsync(bundleId, version, "ReadyToActivate", 100, ct);
+        await SafeAckAsync(cmd.CommandId, "Complete", null, ct);
+    }
+
+    private async Task HandleActivateAsync(Command cmd, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(cmd.BundleId) || string.IsNullOrWhiteSpace(cmd.Version))
+        {
+            await SafeAckAsync(cmd.CommandId, "Failed", "Missing BundleId or Version", ct);
+            return;
+        }
+
+        var bundleIdA = cmd.BundleId!;
+        var versionA  = cmd.Version!;
+        _log.LogInformation("Handling Activate: {CommandId} bundle={BundleId} ver={Version}", cmd.CommandId, bundleIdA, versionA);
+
+        await SafeAckAsync(cmd.CommandId, "Received", null, ct);
+
+        var dataRoot     = _config["Paths:DataRoot"] ?? AppContext.BaseDirectory;
+        var extractedDir = Path.Combine(dataRoot, "versions", bundleIdA, versionA, "extracted");
+        var junctionPath = Path.Combine(dataRoot, "active", bundleIdA);
+
+        // Ensure junction parent exists
+        Directory.CreateDirectory(Path.GetDirectoryName(junctionPath)!);
+
+        try
+        {
+            await _activator.ActivateAsync(bundleIdA, versionA, extractedDir, junctionPath, ct);
+        }
+        catch (Exception ex)
+        {
+            _log.LogError(ex, "Activation failed for {BundleId}@{Version}", bundleIdA, versionA);
+            await _db.UpsertBundleStateAsync(new BundleStateRow
+            {
+                BundleId  = bundleIdA,
+                State     = "ActivationFailed",
+                UpdatedAt = _time.GetUtcNow(),
+            }, ct);
+            await SafeAckAsync(cmd.CommandId, "Failed", ex.Message, ct);
+            return;
+        }
+
+        // Ack Complete to master FIRST (InvokeAsync waits for server to process).
+        // This ensures master records "Complete" before the local DB is updated to "Active",
+        // so any test that sees agent DB=="Active" is guaranteed master is already "Complete".
+        await SafeAckAsync(cmd.CommandId, "Complete", null, ct);
+
+        await _db.UpsertBundleStateAsync(new BundleStateRow
+        {
+            BundleId      = bundleIdA,
+            State         = "Active",
+            ActiveVersion = versionA,
+            StagedVersion = null,
+            UpdatedAt     = _time.GetUtcNow(),
+        }, ct);
+
+        await SafeReportAsync(bundleIdA, versionA, "Active", null, ct);
+    }
+
+    private async Task HandleCancelAsync(Command cmd, CancellationToken ct)
+    {
+        _log.LogInformation("Handling Cancel: {CommandId}", cmd.CommandId);
+        await _db.UpdatePendingIntentStateAsync(cmd.CommandId, "Cancelled", ct);
+        await SafeAckAsync(cmd.CommandId, "Complete", null, ct);
+    }
+
+    private async Task HandleVerifyAsync(Command cmd, CancellationToken ct)
+    {
+        _log.LogInformation("Handling Verify: {CommandId} bundle={BundleId}", cmd.CommandId, cmd.BundleId ?? "");
+
+        var bundleId = cmd.BundleId;
+        if (string.IsNullOrWhiteSpace(bundleId))
+        {
+            await SafeAckAsync(cmd.CommandId, "Failed", "Missing BundleId", ct);
+            return;
+        }
+
+        await SafeAckAsync(cmd.CommandId, "Received", null, ct);
+
+        var dataRoot = _config["Paths:DataRoot"] ?? AppContext.BaseDirectory;
+
+        // Resolve active version from DB
+        var bundleState = await _db.GetBundleStateAsync(bundleId, ct);
+        var version = bundleState?.ActiveVersion;
+        if (string.IsNullOrWhiteSpace(version))
+        {
+            await SafeAckAsync(cmd.CommandId, "Failed", $"No active version for bundle '{bundleId}'", ct);
+            return;
+        }
+
+        var versionDir     = Path.Combine(dataRoot, "versions", bundleId, version);
+        var extractedDir   = Path.Combine(versionDir, "extracted");
+        var manifestPath   = Path.Combine(versionDir, "manifest.json");
+
+        if (!Directory.Exists(extractedDir))
+        {
+            await SafeAckAsync(cmd.CommandId, "Failed", $"Extracted directory not found: {extractedDir}", ct);
+            return;
+        }
+        if (!File.Exists(manifestPath))
+        {
+            await SafeAckAsync(cmd.CommandId, "Failed", $"manifest.json not found: {manifestPath}", ct);
+            return;
+        }
+
+        try
+        {
+            var manifestBytes = await File.ReadAllBytesAsync(manifestPath, ct);
+            var manifest      = ManifestSerializer.Deserialize(manifestBytes);
+
+            foreach (var fe in manifest.Files)
+            {
+                var filePath = Path.Combine(extractedDir, fe.RelativePath.Replace('/', Path.DirectorySeparatorChar));
+                if (!File.Exists(filePath))
+                {
+                    await SafeAckAsync(cmd.CommandId, "Failed", $"File missing: {fe.RelativePath}", ct);
+                    return;
+                }
+
+                var fileBytes  = await File.ReadAllBytesAsync(filePath, ct);
+                var actualHash = System.Security.Cryptography.SHA256.HashData(fileBytes);
+                var actualHex  = Convert.ToHexString(actualHash).ToLowerInvariant();
+
+                // manifest hash format: "sha256:{hex}" or just the hex
+                var expectedHex = fe.Hash.StartsWith("sha256:", StringComparison.OrdinalIgnoreCase)
+                    ? fe.Hash[7..].ToLowerInvariant()
+                    : fe.Hash.ToLowerInvariant();
+
+                if (!string.Equals(actualHex, expectedHex, StringComparison.OrdinalIgnoreCase))
+                {
+                    await SafeAckAsync(cmd.CommandId, "Failed",
+                        $"Hash mismatch for '{fe.RelativePath}': expected={expectedHex}, actual={actualHex}", ct);
+                    return;
+                }
+            }
+
+            await SafeAckAsync(cmd.CommandId, "Complete", null, ct);
+        }
+        catch (Exception ex)
+        {
+            _log.LogError(ex, "Verify failed for {BundleId}@{Version}", bundleId, version);
+            await SafeAckAsync(cmd.CommandId, "Failed", ex.Message, ct);
+        }
+    }
+
+    private async Task<byte[]> FetchManifestAsync(string manifestUrl, CancellationToken ct)
+    {
+        using var http = new System.Net.Http.HttpClient();
+        var response = await http.GetAsync(manifestUrl, ct);
+        response.EnsureSuccessStatusCode();
+        return await response.Content.ReadAsByteArrayAsync(ct);
+    }
+
+    private async Task SafeAckAsync(string commandId, string result, string? errorDetail, CancellationToken ct)
+    {
+        try { await _hub.AckCommandAsync(new CommandAck(commandId, result, errorDetail), ct); }
+        catch (Exception ex) { _log.LogWarning(ex, "Failed to ack command {CommandId}", commandId); }
+    }
+
+    private async Task HandleCacheWarmAsync(Command cmd, CancellationToken ct)
+    {
+        _log.LogInformation("Handling CacheWarm: {CommandId} bundle={BundleId} ver={Version}",
+            cmd.CommandId, cmd.BundleId ?? "", cmd.Version ?? "");
+
+        if (_relayCache is null)
+        {
+            _log.LogWarning("CacheWarm received but no relay cache configured");
+            await SafeAckAsync(cmd.CommandId, "Failed", "No relay cache", ct);
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(cmd.BundleId) || string.IsNullOrWhiteSpace(cmd.Version))
+        {
+            await SafeAckAsync(cmd.CommandId, "Failed", "Missing BundleId or Version", ct);
+            return;
+        }
+
+        try
+        {
+            await _relayCache.EnsureCachedAsync(cmd.BundleId!, cmd.Version!, ct);
+            await SafeAckAsync(cmd.CommandId, "Complete", null, ct);
+        }
+        catch (Exception ex)
+        {
+            _log.LogError(ex, "CacheWarm failed for {BundleId}@{Version}", cmd.BundleId, cmd.Version);
+            await SafeAckAsync(cmd.CommandId, "Failed", ex.Message, ct);
+        }
+    }
+
+    private async Task SafeReportAsync(string bundleId, string version, string state, int? progressPct, CancellationToken ct)
+    {
+        try { await _hub.ReportStatusAsync(new StatusReport(bundleId, state, version, progressPct, null), ct); }
+        catch (Exception ex) { _log.LogWarning(ex, "Failed to report status for {BundleId}", bundleId); }
+    }
+}
