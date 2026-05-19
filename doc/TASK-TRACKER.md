@@ -109,16 +109,16 @@
 **Design:** [phase7_design.md](phase7_design.md) | **Test Design:** [phase7_test_design.md](phase7_test_design.md)
 **Goal:** Deliver the `ChunkedHugeFileEngine` on the agent (parallel chunk downloads via `SemaphoreSlim`, per-task `FileStream` at chunk offsets, configurable parallelism default 4), `ChunkState` SQLite table (per-chunk verification state, survives restart, schema migration from Phase 2), per-chunk SHA-256 streaming verification, resume from last verified chunk (verified chunks never re-downloaded), final Merkle-root check (groupHash gate before Staged), chunk retry policy with operator-message warning on exhaustion, `SparseBundleFactory` test helper (`FSCTL_SET_SPARSE` for huge declared-size files at near-zero actual disk cost), and the complete Phase 7 test framework additions and integration test suite.
 
-- [ ] **SYN-P7-001** ChunkedHugeFileEngine on Agent → [details](TASK-DETAIL.md#syn-p7-001-chunkedhugefileengine-on-agent)
-- [ ] **SYN-P7-002** ChunkState SQLite Table → [details](TASK-DETAIL.md#syn-p7-002-chunkstate-sqlite-table)
-- [ ] **SYN-P7-003** Per-Chunk Download and Verification → [details](TASK-DETAIL.md#syn-p7-003-per-chunk-download-and-verification)
-- [ ] **SYN-P7-004** Resume from Last Verified Chunk → [details](TASK-DETAIL.md#syn-p7-004-resume-from-last-verified-chunk)
-- [ ] **SYN-P7-005** Final Merkle-Root Check → [details](TASK-DETAIL.md#syn-p7-005-final-merkle-root-check)
-- [ ] **SYN-P7-006** Chunk Retry and Corruption Handling → [details](TASK-DETAIL.md#syn-p7-006-chunk-retry-and-corruption-handling)
-- [ ] **SYN-P7-007** SparseBundleFactory Test Helper → [details](TASK-DETAIL.md#syn-p7-007-sparsebundlefactory-test-helper)
-- [ ] **SYN-P7-008** Test Framework Phase 7 Additions → [details](TASK-DETAIL.md#syn-p7-008-test-framework-phase-7-additions)
-- [ ] **SYN-P7-009** Phase 7 Integration Tests → [details](TASK-DETAIL.md#syn-p7-009-phase-7-integration-tests)
-- [ ] **SYN-P7-010** Basic POST /api/cache/evict Endpoint → [details](TASK-DETAIL.md#syn-p7-010-basic-post-apicacheevict-endpoint)
+- [x] **SYN-P7-001** ChunkedHugeFileEngine on Agent → [details](TASK-DETAIL.md#syn-p7-001-chunkedhugefileengine-on-agent)
+- [x] **SYN-P7-002** ChunkState SQLite Table → [details](TASK-DETAIL.md#syn-p7-002-chunkstate-sqlite-table)
+- [x] **SYN-P7-003** Per-Chunk Download and Verification → [details](TASK-DETAIL.md#syn-p7-003-per-chunk-download-and-verification)
+- [x] **SYN-P7-004** Resume from Last Verified Chunk → [details](TASK-DETAIL.md#syn-p7-004-resume-from-last-verified-chunk)
+- [x] **SYN-P7-005** Final Merkle-Root Check → [details](TASK-DETAIL.md#syn-p7-005-final-merkle-root-check)
+- [x] **SYN-P7-006** Chunk Retry and Corruption Handling → [details](TASK-DETAIL.md#syn-p7-006-chunk-retry-and-corruption-handling)
+- [x] **SYN-P7-007** SparseBundleFactory Test Helper → [details](TASK-DETAIL.md#syn-p7-007-sparsebundlefactory-test-helper)
+- [x] **SYN-P7-008** Test Framework Phase 7 Additions → [details](TASK-DETAIL.md#syn-p7-008-test-framework-phase-7-additions)
+- [x] **SYN-P7-009** Phase 7 Integration Tests → [details](TASK-DETAIL.md#syn-p7-009-phase-7-integration-tests)
+- [x] **SYN-P7-010** Basic POST /api/cache/evict Endpoint → [details](TASK-DETAIL.md#syn-p7-010-basic-post-apicacheevict-endpoint)
 
 ---
 

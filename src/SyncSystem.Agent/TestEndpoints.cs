@@ -23,13 +23,14 @@ public static class TestEndpoints
         app.MapGet("/api/test/bundles/{bundleId}/state", GetBundleState);
     }
 
-    private static async Task<IResult> GetAgentState(AgentDb db, AgentSliceManager sliceManager, IConfiguration config, CancellationToken ct)
+    private static async Task<IResult> GetAgentState(AgentDb db, AgentSliceManager sliceManager, IChunkStateRepository chunkRepo, IConfiguration config, CancellationToken ct)
     {
         var agentId = config["AgentId"] ?? "unknown";
         var bundleStates = await db.GetAllBundleStatesAsync(ct);
         var installedVersions = await db.GetAllInstalledVersionsAsync(ct);
         var pendingIntents = await db.GetAllPendingIntentsAsync(ct);
         var transferJobs  = await db.ListTransferJobsAsync(ct);
+        var chunkStateRows = await chunkRepo.GetAllAsync(ct);
 
         var pendingCommands = pendingIntents
             .Where(p => p.State is not "Complete" and not "Failed" and not "Cancelled")
@@ -40,6 +41,17 @@ public static class TestEndpoints
             .Select(t => new TransferDetail(t.BundleId, t.Version, t.DestPath, t.BytesTotal, t.BytesDone, 0, null, null))
             .ToList();
 
+        var chunkStates = chunkStateRows.Select(r => new
+        {
+            bundleId       = r.BundleId,
+            version        = r.Version,
+            chunkIndex     = r.ChunkIndex,
+            verified       = r.Verified,
+            failureCount   = r.FailureCount,
+            bytesAttempted = r.BytesAttempted,
+            lastAttemptAt  = r.LastAttemptAt,
+        }).ToList();
+
         return Results.Ok(new
         {
             agentId,
@@ -47,6 +59,7 @@ public static class TestEndpoints
             installedVersions = installedVersions.Select(v => new InstalledVersionSummary(v.BundleId, v.Version, v.InstalledAt, v.GroupHash, v.LocalPath)).ToList(),
             pendingCommands,
             transfers,
+            chunkStates,
             // Phase 3 extensions
             slice = sliceManager.Current,
             configUpdatesReceived = sliceManager.UpdatesReceived,

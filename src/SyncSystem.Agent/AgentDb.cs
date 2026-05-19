@@ -31,6 +31,7 @@ public sealed class AgentDb : IDisposable
     }
 
     public SqliteConnection Connection => _db;
+    public SemaphoreSlim Lock => _lock;
 
     private async Task CreateTablesAsync(CancellationToken ct)
     {
@@ -107,6 +108,19 @@ public sealed class AgentDb : IDisposable
                 command_id TEXT NOT NULL,
                 entered_at TEXT NOT NULL
             );
+
+            CREATE TABLE IF NOT EXISTS ChunkState (
+                bundle_id        TEXT    NOT NULL,
+                version          TEXT    NOT NULL,
+                chunk_index      INTEGER NOT NULL,
+                verified         INTEGER NOT NULL DEFAULT 0,
+                failure_count    INTEGER NOT NULL DEFAULT 0,
+                bytes_attempted  INTEGER NOT NULL DEFAULT 0,
+                last_attempt_at  TEXT,
+                PRIMARY KEY (bundle_id, version, chunk_index)
+            );
+            CREATE INDEX IF NOT EXISTS IX_ChunkState_Bundle
+                ON ChunkState(bundle_id, version);
             """;
 
         using var cmd = _db.CreateCommand();

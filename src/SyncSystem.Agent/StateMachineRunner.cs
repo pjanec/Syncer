@@ -11,6 +11,7 @@ public sealed class StateMachineRunner : BackgroundService
     private readonly IHubProxy _hub;
     private readonly AgentDb _db;
     private readonly ITransferEngine _transfer;
+    private readonly ChunkedHugeFileEngine _chunkedEngine;
     private readonly IZipExtractVerifier _verifier;
     private readonly IActivator _activator;
     private readonly AgentSliceManager _sliceManager;
@@ -27,6 +28,7 @@ public sealed class StateMachineRunner : BackgroundService
         IHubProxy hub,
         AgentDb db,
         ITransferEngine transfer,
+        ChunkedHugeFileEngine chunkedEngine,
         IZipExtractVerifier verifier,
         IActivator activator,
         AgentSliceManager sliceManager,
@@ -35,16 +37,17 @@ public sealed class StateMachineRunner : BackgroundService
         ILogger<StateMachineRunner> log,
         ICacheCoordinator? relayCache = null)
     {
-        _hub          = hub;
-        _db           = db;
-        _transfer     = transfer;
-        _verifier     = verifier;
-        _activator    = activator;
-        _sliceManager = sliceManager;
-        _config       = config;
-        _time         = time;
-        _log          = log;
-        _relayCache   = relayCache;
+        _hub           = hub;
+        _db            = db;
+        _transfer      = transfer;
+        _chunkedEngine = chunkedEngine;
+        _verifier      = verifier;
+        _activator     = activator;
+        _sliceManager  = sliceManager;
+        _config        = config;
+        _time          = time;
+        _log           = log;
+        _relayCache    = relayCache;
 
         _channel = Channel.CreateUnbounded<Command>(new UnboundedChannelOptions
         {
@@ -132,10 +135,8 @@ public sealed class StateMachineRunner : BackgroundService
 
         var dataRoot = _config["Paths:DataRoot"] ?? AppContext.BaseDirectory;
 
-        // Paths (bundle.zip URL is resolved from current slice on each retry attempt)
-        var stagingPath         = Path.Combine(dataRoot, "staging",  bundleId, version, "bundle.zip");
+        // versionDir and manifest path are always the same regardless of container type.
         var versionDir          = Path.Combine(dataRoot, "versions", bundleId, version);
-        var extractedDir        = Path.Combine(versionDir, "extracted");
         var versionManifestPath = Path.Combine(versionDir, "manifest.json");
 
         // Retry loop
@@ -143,9 +144,8 @@ public sealed class StateMachineRunner : BackgroundService
         for (int attempt = 1; attempt <= MaxStageRetries; attempt++)
         {
             // Re-read the current upstream URL at the start of each attempt (relay may have changed)
-            var baseUrl       = _sliceManager.Current.DataSource.Url;
-            var bundleZipUrl  = $"{baseUrl}/content/bundles/{bundleId}/{version}/bundle.zip";
-            var manifestUrl   = $"{baseUrl}/content/bundles/{bundleId}/{version}/manifest.json";
+            var baseUrl     = _sliceManager.Current.DataSource.Url;
+            var manifestUrl = $"{baseUrl}/content/bundles/{bundleId}/{version}/manifest.json";
 
             try
             {
@@ -160,19 +160,38 @@ public sealed class StateMachineRunner : BackgroundService
                 Directory.CreateDirectory(versionDir);
                 await File.WriteAllBytesAsync(versionManifestPath, manifestBytes, ct);
 
-                // Step 2: download bundle.zip to staging (with resume)
+                // Step 2: select engine + download
+                var engine     = SelectEngine(manifest);
+                var isRawChunk = manifest.Container == ContainerKind.None && manifest.Chunks?.Count > 0;
+
+                string stagingPath;
+                string sourceUrl;
+                if (isRawChunk)
+                {
+                    var fileName = manifest.File?.Name
+                        ?? throw new InvalidOperationException("Raw manifest missing File.Name");
+                    stagingPath = Path.Combine(dataRoot, "staging", bundleId, version, fileName);
+                    sourceUrl   = $"{baseUrl}/content/bundles/{bundleId}/{version}/{fileName}";
+                }
+                else
+                {
+                    stagingPath = Path.Combine(dataRoot, "staging", bundleId, version, "bundle.zip");
+                    sourceUrl   = $"{baseUrl}/content/bundles/{bundleId}/{version}/bundle.zip";
+                }
+
                 var jobRow = await _db.GetOrCreateTransferJobAsync(
-                    cmd.CommandId, bundleId, version, bundleZipUrl, stagingPath, ct);
+                    cmd.CommandId, bundleId, version, sourceUrl, stagingPath, ct);
 
                 var job = new TransferJob(
                     CommandId:       cmd.CommandId,
                     BundleId:        bundleId,
                     Version:         version,
-                    SourceUrl:       bundleZipUrl,
+                    SourceUrl:       sourceUrl,
                     StagingPath:     stagingPath,
-                    BytesDownloaded: jobRow.BytesDone);
+                    BytesDownloaded: jobRow.BytesDone,
+                    Manifest:        isRawChunk ? manifest : null);
 
-                var transferResult = await _transfer.DownloadAsync(
+                var transferResult = await engine.DownloadAsync(
                     job,
                     new Progress<TransferProgress>(p =>
                     {
@@ -191,24 +210,34 @@ public sealed class StateMachineRunner : BackgroundService
                 await _db.UpdateTransferJobProgressAsync(
                     cmd.CommandId, transferResult.BytesPulled, transferResult.BytesPulled, "Complete", ct);
 
-                // Step 3: extract and verify
-                if (Directory.Exists(extractedDir)) Directory.Delete(extractedDir, recursive: true);
+                if (isRawChunk)
+                {
+                    // Raw bundles: no extraction — move the file directly to versions dir.
+                    var destFilePath = Path.Combine(versionDir, manifest.File!.Name);
+                    if (File.Exists(destFilePath)) File.Delete(destFilePath);
+                    File.Move(stagingPath, destFilePath);
+                }
+                else
+                {
+                    // Zip bundles: extract and verify, then move archive.
+                    var extractedDir = Path.Combine(versionDir, "extracted");
+                    if (Directory.Exists(extractedDir)) Directory.Delete(extractedDir, recursive: true);
 
-                var verifyResult = await _verifier.ExtractAndVerifyAsync(
-                    stagingPath,
-                    manifest,
-                    extractedDir,
-                    new Progress<(long extracted, long total)>(p =>
-                        _log.LogDebug("Extracting: {Done}/{Total}", p.extracted, p.total)),
-                    ct);
+                    var verifyResult = await _verifier.ExtractAndVerifyAsync(
+                        stagingPath,
+                        manifest,
+                        extractedDir,
+                        new Progress<(long extracted, long total)>(p =>
+                            _log.LogDebug("Extracting: {Done}/{Total}", p.extracted, p.total)),
+                        ct);
 
-                if (!verifyResult.Success)
-                    throw new InvalidDataException($"Verification failed: {verifyResult.Detail}");
+                    if (!verifyResult.Success)
+                        throw new InvalidDataException($"Verification failed: {verifyResult.Detail}");
 
-                // Step 4: move zip to versions dir (alongside extracted/)
-                var destZipPath = Path.Combine(versionDir, "bundle.zip");
-                if (File.Exists(destZipPath)) File.Delete(destZipPath);
-                File.Move(stagingPath, destZipPath);
+                    var destZipPath = Path.Combine(versionDir, "bundle.zip");
+                    if (File.Exists(destZipPath)) File.Delete(destZipPath);
+                    File.Move(stagingPath, destZipPath);
+                }
 
                 lastEx = null;
                 break;
@@ -350,15 +379,33 @@ public sealed class StateMachineRunner : BackgroundService
 
     private async Task ExecuteActivationAsync(string commandId, string bundleIdA, string versionA, string dataRoot, CancellationToken ct)
     {
-        var extractedDir = Path.Combine(dataRoot, "versions", bundleIdA, versionA, "extracted");
+        var versionDir   = Path.Combine(dataRoot, "versions", bundleIdA, versionA);
+        var extractedDir = Path.Combine(versionDir, "extracted");
         var junctionPath = Path.Combine(dataRoot, "active", bundleIdA);
+
+        // For raw bundles (no extracted/ dir), use the version directory itself.
+        string activationSourceDir;
+        if (Directory.Exists(extractedDir))
+        {
+            activationSourceDir = extractedDir;
+        }
+        else if (Directory.Exists(versionDir))
+        {
+            activationSourceDir = versionDir;
+        }
+        else
+        {
+            await SafeAckAsync(commandId, "Failed",
+                $"Neither extracted/ nor version dir found for {bundleIdA}@{versionA}", ct);
+            return;
+        }
 
         // Ensure junction parent exists
         Directory.CreateDirectory(Path.GetDirectoryName(junctionPath)!);
 
         try
         {
-            await _activator.ActivateAsync(bundleIdA, versionA, extractedDir, junctionPath, ct);
+            await _activator.ActivateAsync(bundleIdA, versionA, activationSourceDir, junctionPath, ct);
         }
         catch (Exception ex)
         {
@@ -449,11 +496,6 @@ public sealed class StateMachineRunner : BackgroundService
         var extractedDir   = Path.Combine(versionDir, "extracted");
         var manifestPath   = Path.Combine(versionDir, "manifest.json");
 
-        if (!Directory.Exists(extractedDir))
-        {
-            await SafeAckAsync(cmd.CommandId, "Failed", $"Extracted directory not found: {extractedDir}", ct);
-            return;
-        }
         if (!File.Exists(manifestPath))
         {
             await SafeAckAsync(cmd.CommandId, "Failed", $"manifest.json not found: {manifestPath}", ct);
@@ -464,6 +506,33 @@ public sealed class StateMachineRunner : BackgroundService
         {
             var manifestBytes = await File.ReadAllBytesAsync(manifestPath, ct);
             var manifest      = ManifestSerializer.Deserialize(manifestBytes);
+
+            // Raw bundles: only check file size (chunk-level verification was already done during transfer).
+            if (manifest.Container == ContainerKind.None && manifest.File is not null)
+            {
+                var rawFilePath = Path.Combine(versionDir, manifest.File.Name);
+                if (!File.Exists(rawFilePath))
+                {
+                    await SafeAckAsync(cmd.CommandId, "Failed", $"Raw file not found: {rawFilePath}", ct);
+                    return;
+                }
+                var fi = new System.IO.FileInfo(rawFilePath);
+                if (fi.Length != manifest.File.Size)
+                {
+                    await SafeAckAsync(cmd.CommandId, "Failed",
+                        $"File size mismatch: expected={manifest.File.Size} actual={fi.Length}", ct);
+                    return;
+                }
+                await SafeAckAsync(cmd.CommandId, "Complete", null, ct);
+                return;
+            }
+
+            // Zip bundles: re-hash each extracted file.
+            if (!Directory.Exists(extractedDir))
+            {
+                await SafeAckAsync(cmd.CommandId, "Failed", $"Extracted directory not found: {extractedDir}", ct);
+                return;
+            }
 
             foreach (var fe in manifest.Files)
             {
@@ -478,7 +547,6 @@ public sealed class StateMachineRunner : BackgroundService
                 var actualHash = System.Security.Cryptography.SHA256.HashData(fileBytes);
                 var actualHex  = Convert.ToHexString(actualHash).ToLowerInvariant();
 
-                // manifest hash format: "sha256:{hex}" or just the hex
                 var expectedHex = fe.Hash.StartsWith("sha256:", StringComparison.OrdinalIgnoreCase)
                     ? fe.Hash[7..].ToLowerInvariant()
                     : fe.Hash.ToLowerInvariant();
@@ -507,6 +575,12 @@ public sealed class StateMachineRunner : BackgroundService
         response.EnsureSuccessStatusCode();
         return await response.Content.ReadAsByteArrayAsync(ct);
     }
+
+    /// <summary>Selects the appropriate transfer engine based on the bundle manifest.</summary>
+    private ITransferEngine SelectEngine(BundleManifest manifest) =>
+        manifest.Container == ContainerKind.None && manifest.Chunks?.Count > 0
+            ? _chunkedEngine
+            : _transfer;
 
     private async Task SafeAckAsync(string commandId, string result, string? errorDetail, CancellationToken ct)
     {

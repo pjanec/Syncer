@@ -18,10 +18,11 @@ public sealed record NetworkFailureRule(
     Guid   RuleId,
     string PathPattern,
     NetworkFailureAction Action,
-    long?  AfterBytes = null,
-    int?   DelayMs    = null,
-    int?   Status     = null,
-    int?   MatchCount = null);
+    long?  AfterBytes          = null,
+    int?   DelayMs             = null,
+    int?   Status              = null,
+    int?   MatchCount          = null,
+    string? RangeHeaderPattern = null);
 
 /// <summary>
 /// Singleton store for network-failure rules.
@@ -53,11 +54,19 @@ public sealed class NetworkFailureStore
 
     public IReadOnlyList<NetworkFailureRule> ListRules() => [.. _rules.Values];
 
-    internal NetworkFailureRule? Match(string path)
+    internal NetworkFailureRule? Match(string path, string? rangeHeader = null)
     {
         foreach (var rule in _rules.Values)
         {
             if (!GlobMatch(rule.PathPattern, path)) continue;
+
+            // If the rule specifies a RangeHeaderPattern, only match when the request has a
+            // Range header that matches the pattern.
+            if (rule.RangeHeaderPattern is not null)
+            {
+                if (rangeHeader is null) continue;
+                if (!GlobMatch(rule.RangeHeaderPattern, rangeHeader)) continue;
+            }
 
             if (rule.MatchCount.HasValue)
             {
@@ -94,8 +103,9 @@ public sealed class NetworkFailureMiddleware
 
     public async Task InvokeAsync(HttpContext ctx)
     {
-        var path    = ctx.Request.Path.Value ?? "";
-        var matched = _store.Match(path);
+        var path        = ctx.Request.Path.Value ?? "";
+        var rangeHeader = ctx.Request.Headers.Range.ToString();
+        var matched     = _store.Match(path, string.IsNullOrEmpty(rangeHeader) ? null : rangeHeader);
 
         if (matched is null) { await _next(ctx); return; }
 

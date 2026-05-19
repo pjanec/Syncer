@@ -180,6 +180,12 @@ public sealed class TestMasterClient : IDisposable
             new System.Text.Json.JsonSerializerOptions { PropertyNameCaseInsensitive = true }, ct);
     }
 
+    // ── Phase 7: cache eviction ──────────────────────────────────────────────────────────────────
+
+    public async Task<HttpResponseMessage> EvictCacheAsync(
+        string bundleId, string version, CancellationToken ct = default)
+        => await _http.PostAsJsonAsync("/api/cache/evict", new { bundleId, version }, ct);
+
     // ── Phase 4: Network failure injection ────────────────────────────────────────────────────
 
     public async Task<NetworkFailureRule> InjectNetworkFailureAsync(
@@ -187,13 +193,14 @@ public sealed class TestMasterClient : IDisposable
     {
         var dto = new
         {
-            ruleId      = rule.RuleId,
-            pathPattern = rule.PathPattern,
-            action      = rule.Action.ToString(),
-            afterBytes  = rule.AfterBytes,
-            delayMs     = rule.DelayMs,
-            status      = rule.Status,
-            matchCount  = rule.MatchCount,
+            ruleId             = rule.RuleId,
+            pathPattern        = rule.PathPattern,
+            action             = rule.Action.ToString(),
+            afterBytes         = rule.AfterBytes,
+            delayMs            = rule.DelayMs,
+            status             = rule.Status,
+            matchCount         = rule.MatchCount,
+            rangeHeaderPattern = rule.RangeHeaderPattern,
         };
         var r = await _http.PostAsJsonAsync("/api/test/inject/network-failure", dto, ct);
         r.EnsureSuccessStatusCode();
@@ -223,6 +230,7 @@ public sealed class TestMasterClient : IDisposable
         var r = await _http.GetAsync("/api/test/inject/network-failure", ct);
         if (!r.IsSuccessStatusCode) return [];
         var opts = new System.Text.Json.JsonSerializerOptions { PropertyNameCaseInsensitive = true };
+        opts.Converters.Add(new System.Text.Json.Serialization.JsonStringEnumConverter());
         return await r.Content.ReadFromJsonAsync<List<NetworkFailureRule>>(opts, ct) ?? [];
     }
 

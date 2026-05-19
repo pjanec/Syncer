@@ -30,5 +30,10 @@
   "Testing": {
     "Enabled": false,
     "ListenPort": 0
+  },
+  "ChunkedHugeFile": {
+    "MaxParallelChunks": 4,
+    "MaxChunkAttempts": 3,
+    "BufferSizeBytes": 1048576
   }
 }

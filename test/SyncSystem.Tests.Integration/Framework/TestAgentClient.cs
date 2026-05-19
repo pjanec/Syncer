@@ -80,13 +80,14 @@ public sealed class TestAgentClient : IDisposable
     {
         var dto = new
         {
-            ruleId      = rule.RuleId,
-            pathPattern = rule.PathPattern,
-            action      = rule.Action.ToString(),
-            afterBytes  = rule.AfterBytes,
-            delayMs     = rule.DelayMs,
-            status      = rule.Status,
-            matchCount  = rule.MatchCount,
+            ruleId             = rule.RuleId,
+            pathPattern        = rule.PathPattern,
+            action             = rule.Action.ToString(),
+            afterBytes         = rule.AfterBytes,
+            delayMs            = rule.DelayMs,
+            status             = rule.Status,
+            matchCount         = rule.MatchCount,
+            rangeHeaderPattern = rule.RangeHeaderPattern,
         };
         var r = await _http.PostAsJsonAsync("/api/test/inject/network-failure", dto, ct);
         r.EnsureSuccessStatusCode();
@@ -95,6 +96,38 @@ public sealed class TestAgentClient : IDisposable
             ? Guid.Parse(ruleIdProp.GetString()!)
             : rule.RuleId;
         return rule with { RuleId = ruleId };
+    }
+
+    /// <summary>Returns all chunk-state rows for a specific bundle/version from the agent state endpoint.</summary>
+    public async Task<ChunkStateDump?> GetChunkStateAsync(
+        string bundleId, string version, CancellationToken ct = default)
+    {
+        var stateJson = await GetAgentStateJsonAsync(ct);
+        if (stateJson is null) return null;
+
+        if (!stateJson.Value.TryGetProperty("chunkStates", out var allChunks)) return null;
+
+        var matching = allChunks.EnumerateArray()
+            .Where(e =>
+                e.TryGetProperty("bundleId",  out var b) && b.GetString() == bundleId &&
+                e.TryGetProperty("version",   out var v) && v.GetString() == version)
+            .ToList();
+
+        var entries = matching.Select(e => new ChunkStateEntry(
+            Index:         e.TryGetProperty("chunkIndex",     out var i) ? i.GetInt32()  : 0,
+            Verified:      e.TryGetProperty("verified",       out var vf) && vf.GetBoolean(),
+            FailureCount:  e.TryGetProperty("failureCount",   out var fc) ? fc.GetInt32() : 0,
+            BytesAttempted:e.TryGetProperty("bytesAttempted", out var ba) ? ba.GetInt64() : 0L,
+            LastAttemptAt: e.TryGetProperty("lastAttemptAt",  out var la) && la.ValueKind != JsonValueKind.Null
+                ? la.GetString() : null
+        )).ToList();
+
+        return new ChunkStateDump(
+            BundleId:     bundleId,
+            Version:      version,
+            TotalChunks:  entries.Count,
+            VerifiedCount:entries.Count(x => x.Verified),
+            Chunks:       entries);
     }
 
     public void Dispose() => _http.Dispose();

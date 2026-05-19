@@ -1,15 +1,18 @@
-﻿namespace SyncSystem.Agent;
+﻿using SyncSystem.Manifest;
+
+namespace SyncSystem.Agent;
 
 // ─── Transfer types ───────────────────────────────────────────────────────────
 
 /// <summary>A single file-download job.</summary>
 public sealed record TransferJob(
-    string CommandId,
-    string BundleId,
-    string Version,
-    string SourceUrl,
-    string StagingPath,
-    long   BytesDownloaded = 0L);
+    string          CommandId,
+    string          BundleId,
+    string          Version,
+    string          SourceUrl,
+    string          StagingPath,
+    long            BytesDownloaded = 0L,
+    BundleManifest? Manifest        = null);
 
 /// <summary>Outcome of a <see cref="ITransferEngine.DownloadAsync"/> call.</summary>
 public sealed record TransferResult(
@@ -67,7 +70,7 @@ public sealed class DirectHttpEngine : ITransferEngine
             long offset = 0;
             if (File.Exists(job.StagingPath))
             {
-                var fi = new FileInfo(job.StagingPath);
+                var fi = new System.IO.FileInfo(job.StagingPath);
                 if (job.BytesDownloaded > 0 && fi.Length == job.BytesDownloaded)
                     offset = fi.Length;
             }

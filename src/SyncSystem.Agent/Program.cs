@@ -93,6 +93,18 @@ try
         });
     builder.Services.AddSingleton<ITransferEngine>(sp => sp.GetRequiredService<DirectHttpEngine>());
     builder.Services.AddSingleton<IZipExtractVerifier, ZipExtractVerifier>();
+    builder.Services.AddSingleton<IChunkStateRepository, ChunkStateRepository>();
+    builder.Services.AddSingleton(sp =>
+    {
+        var section = sp.GetRequiredService<IConfiguration>().GetSection("ChunkedHugeFile");
+        return section.Get<ChunkedHugeFileOptions>() ?? new ChunkedHugeFileOptions();
+    });
+    builder.Services.AddHttpClient<ChunkedHugeFileEngine>()
+        .ConfigurePrimaryHttpMessageHandler(() => new System.Net.Http.SocketsHttpHandler
+        {
+            PooledConnectionLifetime = TimeSpan.FromMinutes(5),
+            ConnectTimeout           = TimeSpan.FromSeconds(30),
+        });
     builder.Services.AddSingleton<AgentSliceManager>();
     builder.Services.AddSingleton<IHubProxy, HubProxy>();
     builder.Services.AddSingleton<StateMachineRunner>();

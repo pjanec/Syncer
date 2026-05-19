@@ -45,6 +45,10 @@ public sealed class TestFsLayout
     public string NasManifestPath(string bundleId, string version)
         => Path.Combine(NasRoot, "bundles", bundleId, "versions", version, "manifest.json");
 
+    /// <summary>Path to a named raw file for a bundle version on the NAS.</summary>
+    public static string NasRawFilePath(string nasRoot, string bundleId, string version, string fileName)
+        => Path.Combine(nasRoot, "bundles", bundleId, "versions", version, fileName);
+
     public static string GlobalTestRoot() =>
         Environment.GetEnvironmentVariable("SYNC_TEST_ROOT")
             ?? Path.Combine(Path.GetTempPath(), "SyncSystem.Tests");

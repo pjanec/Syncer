@@ -59,11 +59,12 @@ public enum NetworkFailureAction
 
 public sealed record NetworkFailureRule
 {
-    public Guid                  RuleId      { get; init; } = Guid.NewGuid();
-    public string                PathPattern { get; init; } = "";
-    public NetworkFailureAction  Action      { get; init; }
-    public long?                 AfterBytes  { get; init; }
-    public int?                  DelayMs     { get; init; }
-    public int?                  Status      { get; init; }
-    public int?                  MatchCount  { get; init; }
+    public Guid                  RuleId              { get; init; } = Guid.NewGuid();
+    public string                PathPattern         { get; init; } = "";
+    public NetworkFailureAction  Action              { get; init; }
+    public long?                 AfterBytes          { get; init; }
+    public int?                  DelayMs             { get; init; }
+    public int?                  Status              { get; init; }
+    public int?                  MatchCount          { get; init; }
+    public string?               RangeHeaderPattern  { get; init; }
 }

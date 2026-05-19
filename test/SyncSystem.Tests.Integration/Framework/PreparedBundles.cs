@@ -59,7 +59,7 @@ public static class PreparedBundles
             NasRoot:   cluster.Fs.NasRoot));
 
         Assert.True(pubResult.Success,
-            $"syncpub failed (exit {pubResult.ExitCode}):\n{pubResult.Stderr}\n{pubResult.Stdout}");
+            $"syncpub failed (exit {{pubResult.ExitCode}}):\n{{pubResult.Stderr}}\n{{pubResult.Stdout}}");
 
         var nasVersionDir = Path.Combine(cluster.Fs.NasRoot, "bundles", bundleId, "versions", version);
         var manifest      = BundleManifestReader.ReadManifest(nasVersionDir);
@@ -68,11 +68,11 @@ public static class PreparedBundles
         var bundleResp = await cluster.MasterClient.RegisterBundleAsync(bundleId, defaultScope: scopeType, scopeSpec: scope);
         // 200 or 409 (already exists) are both fine
         Assert.True((int)bundleResp.StatusCode is 200 or 201 or 409,
-            $"RegisterBundle returned {bundleResp.StatusCode}");
+            $"RegisterBundle returned {{bundleResp.StatusCode}}");
 
         var versionResp = await cluster.MasterClient.RegisterVersionAsync(bundleId, version);
         Assert.True((int)versionResp.StatusCode is 200 or 201 or 204,
-            $"RegisterVersion returned {versionResp.StatusCode}");
+            $"RegisterVersion returned {{versionResp.StatusCode}}");
 
         return new PreparedBundle(bundleId, version, manifest.GroupHash, srcDir, nasVersionDir);
     }
@@ -99,7 +99,7 @@ public static class PreparedBundles
         return await PublishAndRegisterAsync(cluster, bundleId, version, srcDir, scope);
     }
 
-    // ── Phase 4 helpers ──────────────────────────────────────────────────────────────────────
+    // -- Phase 4 helpers --
 
     /// <summary>~500 KB bundle: 5 files of ~100 KB each.</summary>
     public static async Task<PreparedBundle> MediumZipAsync(
@@ -146,7 +146,7 @@ public static class PreparedBundles
         return bundle with { Files = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase) { ["payload.bin"] = content } };
     }
 
-    // ── Phase 6 helpers ──────────────────────────────────────────────────────────────────────
+    // -- Phase 6 helpers --
 
     /// <summary>
     /// Publishes and registers a bundle with activation mode "cooperative-hot-swap".
@@ -171,7 +171,7 @@ public static class PreparedBundles
             NasRoot:        cluster.Fs.NasRoot));
 
         Assert.True(pubResult.Success,
-            $"syncpub (cooperative) failed (exit {pubResult.ExitCode}):\n{pubResult.Stderr}\n{pubResult.Stdout}");
+            $"syncpub (cooperative) failed (exit {{pubResult.ExitCode}}):\n{{pubResult.Stderr}}\n{{pubResult.Stdout}}");
 
         var nasVersionDir = Path.Combine(cluster.Fs.NasRoot, "bundles", bundleId, "versions", version);
         var manifest      = BundleManifestReader.ReadManifest(nasVersionDir);
@@ -179,12 +179,41 @@ public static class PreparedBundles
         var scopeType  = scope?.Type ?? "Fleet";
         var bundleResp = await cluster.MasterClient.RegisterBundleAsync(bundleId, defaultScope: scopeType, scopeSpec: scope);
         Assert.True((int)bundleResp.StatusCode is 200 or 201 or 409,
-            $"RegisterBundle returned {bundleResp.StatusCode}");
+            $"RegisterBundle returned {{bundleResp.StatusCode}}");
 
         var versionResp = await cluster.MasterClient.RegisterVersionAsync(bundleId, version);
         Assert.True((int)versionResp.StatusCode is 200 or 201 or 204,
-            $"RegisterVersion returned {versionResp.StatusCode}");
+            $"RegisterVersion returned {{versionResp.StatusCode}}");
 
         return new PreparedBundle(bundleId, version, manifest.GroupHash, srcDir, nasVersionDir);
     }
+
+    // -- Phase 7 helpers --
+
+    /// <summary>Sparse raw bundle: 1 GB = 16 x 64 MB zero-filled chunks.</summary>
+    public static Task<PreparedBundle> SparseRaw1GBAsync(
+        TestCluster cluster,
+        string bundleId,
+        string version,
+        BundleScopeSpec? scope = null,
+        CancellationToken ct = default)
+        => SparseBundleFactory.SparseRaw1GBAsync(cluster, bundleId, version, scope, ct);
+
+    /// <summary>Sparse raw bundle: 10 GB = 160 x 64 MB zero-filled chunks.</summary>
+    public static Task<PreparedBundle> SparseRaw10GBAsync(
+        TestCluster cluster,
+        string bundleId,
+        string version,
+        BundleScopeSpec? scope = null,
+        CancellationToken ct = default)
+        => SparseBundleFactory.SparseRaw10GBAsync(cluster, bundleId, version, scope, ct);
+
+    /// <summary>Sparse raw bundle: 100 GB = 1600 x 64 MB zero-filled chunks. Heavy - explicit only.</summary>
+    public static Task<PreparedBundle> SparseRaw100GBAsync(
+        TestCluster cluster,
+        string bundleId,
+        string version,
+        BundleScopeSpec? scope = null,
+        CancellationToken ct = default)
+        => SparseBundleFactory.SparseRaw100GBAsync(cluster, bundleId, version, scope, ct);
 }

@@ -186,13 +186,14 @@ public static class TestEndpoints
         NetworkFailureStore store)
     {
         var rule = new NetworkFailureRule(
-            RuleId:      Guid.NewGuid(),
-            PathPattern: dto.PathPattern,
-            Action:      Enum.Parse<NetworkFailureAction>(dto.Action, ignoreCase: true),
-            AfterBytes:  dto.AfterBytes,
-            DelayMs:     dto.DelayMs,
-            Status:      dto.Status,
-            MatchCount:  dto.MatchCount);
+            RuleId:             Guid.NewGuid(),
+            PathPattern:        dto.PathPattern,
+            Action:             Enum.Parse<NetworkFailureAction>(dto.Action, ignoreCase: true),
+            AfterBytes:         dto.AfterBytes,
+            DelayMs:            dto.DelayMs,
+            Status:             dto.Status,
+            MatchCount:         dto.MatchCount,
+            RangeHeaderPattern: dto.RangeHeaderPattern);
 
         var ruleId = store.AddRule(rule);
         return Results.Ok(new { ruleId });
@@ -208,13 +209,14 @@ public static class TestEndpoints
     {
         var rules = store.ListRules().Select(r => new
         {
-            ruleId      = r.RuleId,
-            pathPattern = r.PathPattern,
-            action      = r.Action.ToString(),
-            afterBytes  = r.AfterBytes,
-            delayMs     = r.DelayMs,
-            status      = r.Status,
-            matchCount  = r.MatchCount,
+            ruleId             = r.RuleId,
+            pathPattern        = r.PathPattern,
+            action             = r.Action.ToString(),
+            afterBytes         = r.AfterBytes,
+            delayMs            = r.DelayMs,
+            status             = r.Status,
+            matchCount         = r.MatchCount,
+            rangeHeaderPattern = r.RangeHeaderPattern,
         });
         return Results.Ok(rules);
     }
@@ -228,9 +230,10 @@ public static class TestEndpoints
     private sealed record NetworkFailureRuleDto(
         string PathPattern,
         string Action,
-        long?  AfterBytes = null,
-        int?   DelayMs    = null,
-        int?   Status     = null,
-        int?   MatchCount = null);
+        long?  AfterBytes          = null,
+        int?   DelayMs             = null,
+        int?   Status              = null,
+        int?   MatchCount          = null,
+        string? RangeHeaderPattern = null);
 }
 #endif
