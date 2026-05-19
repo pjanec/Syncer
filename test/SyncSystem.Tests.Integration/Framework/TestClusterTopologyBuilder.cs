@@ -272,6 +272,59 @@ public static class TestClusterTopologyBuilder
         FleetSyncPollIntervalSeconds = 1,
         MaxConcurrentPerSegment = 5,
     };
+
+    // Phase 11 builders ───────────────────────────────────────────────────────
+
+    /// <summary>Enables GC with the given keep-last-N retention settings.</summary>
+    public static TestClusterTopology WithGcEnabled(this TestClusterTopology topo,
+        int nasKeepLastN = 3, int nodeLocalKeepLastN = 2, int trashRetentionHours = 0)
+        => topo with
+        {
+            GcEnabled = true,
+            NasKeepLastN = nasKeepLastN,
+            NodeLocalKeepLastN = nodeLocalKeepLastN,
+            TrashRetentionHours = trashRetentionHours > 0 ? trashRetentionHours : 168,
+        };
+
+    /// <summary>Configures a scheduled GC time (HH:mm format) for the given scope.</summary>
+    public static TestClusterTopology WithGcSchedule(this TestClusterTopology topo,
+        string scheduledTime, string scope = "All")
+        => topo with { GcScheduledTime = scheduledTime, GcScheduleScope = scope, GcEnabled = true };
+
+    /// <summary>
+    /// Minimal single-agent topology with GC enabled for unit-style GC tests.
+    /// keepLastN=2 so 3rd publish triggers eviction.
+    /// </summary>
+    public static TestClusterTopology GcBasic(int nasKeepLastN = 2) => new TestClusterTopology
+    {
+        AgentCount = 1,
+        AgentIds   = ["SIM-01"],
+        SnapshotIntervalSeconds = 5,
+        Segments = [new SegmentDef("seg-gc", ["SIM-01"])],
+        Capabilities = new() { ["SIM-01"] = ["content"] },
+        GcEnabled = true,
+        NasKeepLastN = nasKeepLastN,
+        NodeLocalKeepLastN = 2,
+        TrashRetentionHours = 168,
+        GcPollIntervalSeconds = 1,
+    };
+
+    /// <summary>GC test topology with multiple agents.</summary>
+    public static TestClusterTopology GcMultiAgent(int agentCount = 3, int nasKeepLastN = 2) =>
+        new TestClusterTopology
+        {
+            AgentCount = agentCount,
+            AgentIds   = Enumerable.Range(1, agentCount).Select(i => $"SIM-{i:D2}").ToArray(),
+            SnapshotIntervalSeconds = 5,
+            Segments = [new SegmentDef("seg-gc", Enumerable.Range(1, agentCount).Select(i => $"SIM-{i:D2}").ToArray())],
+            Capabilities = Enumerable.Range(1, agentCount)
+                .ToDictionary(i => $"SIM-{i:D2}", _ => new[] { "content" }),
+            GcEnabled = true,
+            NasKeepLastN = nasKeepLastN,
+            NodeLocalKeepLastN = 2,
+            TrashRetentionHours = 168,
+            GcPollIntervalSeconds = 1,
+        };
 }
 
 // ── Relay test config helper ─────────────────────────────────────────────────

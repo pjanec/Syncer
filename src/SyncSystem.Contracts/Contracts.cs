@@ -85,7 +85,8 @@ public sealed record BundleDefinitionRequest(
     int RetentionCount = 3,
     string StaleAfter = "24:00:00",
     int ChunkSizeBytes = 67108864,
-    BundleScopeSpec? ScopeSpec = null);
+    BundleScopeSpec? ScopeSpec = null,
+    bool RequiredForSession = false);
 
 public sealed record PublishedVersionRequest(
     string Version,
@@ -232,7 +233,8 @@ public sealed record StatusReport(
 public sealed record CommandAck(
     string CommandId,
     string Result,
-    string? ErrorDetail);
+    string? ErrorDetail,
+    object? Payload = null);
 
 // ── Phase 3: Site Config Schema ────────────────────────────────────────────────────────────────
 
@@ -321,6 +323,37 @@ public sealed record SiteConfigOperational
     public AgentRetentionConfig AgentRetention { get; init; } = new();
     // Phase 10: fleet sync scheduler config
     public SiteConfigFleetSync FleetSync { get; init; } = new();
+    // Phase 11: GC config
+    public SiteConfigGc Gc { get; init; } = new();
+}
+
+// Phase 11: GC configuration
+public sealed record SiteConfigGc
+{
+    public bool Enabled { get; init; } = true;
+    public SiteConfigGcSchedule Schedule { get; init; } = new();
+    public SiteConfigGcRetention Retention { get; init; } = new();
+    public int TrashRetentionHours { get; init; } = 168;
+    public int StagingOrphanHours { get; init; } = 48;
+    public bool DeferOnFleetSync { get; init; } = true;
+    public bool DeferOnActiveTransaction { get; init; } = false;
+    public int PollIntervalSeconds { get; init; } = 60;
+}
+
+public sealed record SiteConfigGcSchedule
+{
+    public string ScheduledTime { get; init; } = "";
+    public string Scope { get; init; } = "All";
+}
+
+public sealed record SiteConfigGcRetention
+{
+    public int NasKeepLastN { get; init; } = 5;
+    public int NasExtraForRequiredForSession { get; init; } = 1;
+    public int NodeLocalKeepLastN { get; init; } = 2;
+    public double MasterCacheMaxGB { get; init; } = 200;
+    public int MasterCacheWatermarkPercent { get; init; } = 90;
+    public int MasterCacheMinAgeMinutes { get; init; } = 5;
 }
 
 // Phase 10: fleet sync scheduler configuration

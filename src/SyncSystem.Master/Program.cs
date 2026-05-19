@@ -110,6 +110,14 @@ try
     builder.Services.AddHostedService<FleetSyncScheduler>();
     builder.Services.AddHostedService<SegmentDispatchQueueRunner>();
 
+    // Phase 11: GC services
+    builder.Services.AddSingleton<INasGcExecutor, NasGcService>();
+    builder.Services.AddSingleton<IGcPlanBuilder, GcPlanBuilder>();
+    builder.Services.AddSingleton<GcRunner>();
+    builder.Services.AddSingleton<IGcRunner>(sp => sp.GetRequiredService<GcRunner>());
+    builder.Services.AddHostedService<GcScheduler>();
+    builder.Services.AddHostedService<StagingOrphanSweepService>();
+
 #if TESTING_ENABLED
     builder.Services.AddSingleton<NetworkFailureStore>();
 #endif
@@ -180,6 +188,7 @@ try
     app.MapRecordingsEndpoints();
     app.MapTransactionEndpoints();
     app.MapFleetSyncEndpoints();
+    app.MapGcEndpoints();
 
 #if TESTING_ENABLED
     app.MapTestEndpoints();

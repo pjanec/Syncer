@@ -13,6 +13,8 @@ public interface IIntentRepository
     Task<IReadOnlyList<Intent>> GetPendingForAgentAsync(string agentId, CancellationToken ct = default);
     IReadOnlyList<Intent> GetAll();
     Task<Intent?> FindByCommandIdAsync(string commandId, CancellationToken ct = default);
+    // Phase 11: GC in-flight check
+    Task<IReadOnlyList<Intent>> GetInFlightGcAsync(CancellationToken ct = default);
 }
 
 public sealed class IntentRepository : IIntentRepository
@@ -81,5 +83,15 @@ public sealed class IntentRepository : IIntentRepository
             i.StageCommandId == commandId || i.ActivateCommandId == commandId ||
             i.VerifyCommandId == commandId || i.IntentId == commandId);
         return Task.FromResult(intent);
+    }
+
+    public Task<IReadOnlyList<Intent>> GetInFlightGcAsync(CancellationToken ct = default)
+    {
+        var terminal = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+            { "Complete", "Failed", "Cancelled", "Rollback" };
+        var result = _intents.Values
+            .Where(i => i.Kind == "Gc" && !terminal.Contains(i.State))
+            .ToList();
+        return Task.FromResult<IReadOnlyList<Intent>>(result);
     }
 }

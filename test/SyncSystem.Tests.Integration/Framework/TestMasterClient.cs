@@ -520,5 +520,47 @@ public sealed class TestMasterClient : IDisposable
         return r.IsSuccessStatusCode;
     }
 
+    // ── Phase 11: GC endpoints ────────────────────────────────────────────────────────────────
+
+    public async Task<JsonElement?> PreviewGcAsync(string scope = "All", CancellationToken ct = default)
+    {
+        var r = await _http.PostAsync($"/api/gc/preview?scope={scope}", null, ct);
+        if (!r.IsSuccessStatusCode) return null;
+        return await r.Content.ReadFromJsonAsync<JsonElement>(_jsonOpts, ct);
+    }
+
+    public async Task<(int statusCode, JsonElement? body)> RunGcAsync(string? planId = null, string scope = "All", CancellationToken ct = default)
+    {
+        object body = planId is not null
+            ? (object)new { planId, scope }
+            : new { scope };
+        var r = await _http.PostAsJsonAsync("/api/gc/run", body, ct);
+        var statusCode = (int)r.StatusCode;
+        if (!r.IsSuccessStatusCode) return (statusCode, null);
+        var json = await r.Content.ReadFromJsonAsync<JsonElement>(_jsonOpts, ct);
+        return (statusCode, json);
+    }
+
+    public async Task<JsonElement?> GetGcStatusAsync(CancellationToken ct = default)
+    {
+        var r = await _http.GetAsync("/api/gc/status", ct);
+        if (!r.IsSuccessStatusCode) return null;
+        return await r.Content.ReadFromJsonAsync<JsonElement>(_jsonOpts, ct);
+    }
+
+    public async Task<JsonElement?> GetGcHistoryAsync(int maxCount = 50, CancellationToken ct = default)
+    {
+        var r = await _http.GetAsync($"/api/gc/history?maxCount={maxCount}", ct);
+        if (!r.IsSuccessStatusCode) return null;
+        return await r.Content.ReadFromJsonAsync<JsonElement>(_jsonOpts, ct);
+    }
+
+    public async Task<JsonElement?> GetGcRunAsync(string runId, CancellationToken ct = default)
+    {
+        var r = await _http.GetAsync($"/api/gc/runs/{runId}", ct);
+        if (!r.IsSuccessStatusCode) return null;
+        return await r.Content.ReadFromJsonAsync<JsonElement>(_jsonOpts, ct);
+    }
+
     public void Dispose() => _http.Dispose();
 }

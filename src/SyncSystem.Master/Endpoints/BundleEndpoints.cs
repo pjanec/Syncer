@@ -39,6 +39,7 @@ public static class BundleEndpoints
                 StaleAfter = req.StaleAfter,
                 ChunkSizeBytes = req.ChunkSizeBytes,
                 ScopeSpec = req.ScopeSpec,
+                RequiredForSession = req.RequiredForSession,
             };
             await registry.RegisterAsync(def, ct);
             return Results.Created($"/api/bundles/{req.BundleId}", MapToSummary(def));

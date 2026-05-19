@@ -46,6 +46,8 @@ public sealed class BundleDefinition
     public int ChunkSizeBytes { get; set; } = 67108864;
     // Phase 3 scope spec (set when auto-registered from ensured list)
     public SyncSystem.Contracts.BundleScopeSpec? ScopeSpec { get; set; }
+    // Phase 11: GC retention hint
+    public bool RequiredForSession { get; set; } = false;
 }
 
 public sealed class PublishedVersion

@@ -84,6 +84,24 @@ public static class SiteConfigBuilder
                     warmRelaysBeforeDispatch = topo.WarmRelaysBeforeDispatch,
                     stopAtWindowEnd = false,
                 },
+                gc = new
+                {
+                    enabled = topo.GcEnabled,
+                    pollIntervalSeconds = topo.GcPollIntervalSeconds,
+                    trashRetentionHours = topo.TrashRetentionHours,
+                    stagingOrphanHours = topo.StagingOrphanHours,
+                    deferOnFleetSync = topo.GcDeferOnFleetSync,
+                    schedule = new { scheduledTime = topo.GcScheduledTime, scope = topo.GcScheduleScope },
+                    retention = new
+                    {
+                        nasKeepLastN = topo.NasKeepLastN,
+                        nasExtraForRequiredForSession = topo.NasExtraForRequiredForSession,
+                        nodeLocalKeepLastN = topo.NodeLocalKeepLastN,
+                        masterCacheMaxGB = topo.MasterCacheMaxGB,
+                        masterCacheWatermarkPercent = topo.MasterCacheWatermarkPercent,
+                        masterCacheMinAgeMinutes = topo.MasterCacheMinAgeMinutes,
+                    },
+                },
             },
         };
 

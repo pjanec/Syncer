@@ -42,6 +42,21 @@ public sealed record TestClusterTopology
     public int FleetSyncPollIntervalSeconds { get; init; } = 1;
     public int MaxConcurrentPerSegment { get; init; } = 5;
     public bool WarmRelaysBeforeDispatch { get; init; } = true;
+
+    // Phase 11: GC config
+    public bool GcEnabled { get; init; } = false;
+    public int GcPollIntervalSeconds { get; init; } = 1;
+    public string GcScheduledTime { get; init; } = "";
+    public string GcScheduleScope { get; init; } = "All";
+    public int NasKeepLastN { get; init; } = 5;
+    public int NasExtraForRequiredForSession { get; init; } = 1;
+    public int NodeLocalKeepLastN { get; init; } = 2;
+    public double MasterCacheMaxGB { get; init; } = 200;
+    public int MasterCacheWatermarkPercent { get; init; } = 90;
+    public int MasterCacheMinAgeMinutes { get; init; } = 5;
+    public int TrashRetentionHours { get; init; } = 168;
+    public int StagingOrphanHours { get; init; } = 48;
+    public bool GcDeferOnFleetSync { get; init; } = true;
 }
 
 public sealed record SegmentDef(string SegmentId, string[] AgentIds, string? RelayAgentId = null);

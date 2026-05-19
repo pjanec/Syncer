@@ -41,8 +41,8 @@ public sealed class CacheOptions
     public int    MinCacheAgeMinutes   { get; init; } = 30;
     /// <summary>How often the trash sweep + GC check runs (seconds).</summary>
     public int    TrashSweepIntervalSeconds { get; init; } = 60;
-    /// <summary>Enable GC. Relay agents set this to true.</summary>
-    public bool   GcEnabled            { get; init; } = false;
+    /// <summary>Enable GC. Default true in Phase 11+; master cache GC is now on by default.</summary>
+    public bool   GcEnabled            { get; init; } = true;
 }
 
 // ── Cache Entry ───────────────────────────────────────────────────────────────

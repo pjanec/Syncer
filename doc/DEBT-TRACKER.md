@@ -16,6 +16,14 @@
 | D-012 | BATCH-14 | P10T016 is a stub — `ScheduledOffAt` propagation to agent slice not asserted (field only populated via scheduler, not operator toggle) | P3 | Future | OPEN |
 | D-013 | BATCH-14 | `FleetSyncDispatcher` IntentId uses timestamp milliseconds — risk of collision if dispatcher runs multiple items within same ms | P3 | Future | OPEN |
 
+| D-014 | BATCH-15 | `GcRunner.ExecuteRunAsync` reads `trashRetentionHours` and `keepNodeLocal` from raw `IConfiguration` (wrong key prefix); should use `ISiteConfigStore` like `GcPlanBuilder` | P3 | Future | OPEN |
+| D-015 | BATCH-15 | `Command.BundleId` carries `keepLastN` as a semantic hack in `GcRunner`; agent ignores it entirely. Proper fix: add `Payload: string?` to `Command` record | P3 | Future | OPEN |
+| D-016 | BATCH-15 | `AgentBundleGcService` implements simplified 2-rule retention (Active + N newest). Design spec rules 2 (rollback target) and 3 (non-terminal states) not implemented | P2 | Future | OPEN |
+| D-017 | BATCH-15 | `NodeLocalKeepLastN` topology setting not propagated to agent process config; agent always uses default 2 regardless of topology | P3 | Future | OPEN |
+| D-018 | BATCH-15 | GC run history is transient (in-memory, cleared on master restart); design implied snapshot persistence | P3 | Future | OPEN |
+| D-019 | BATCH-15 | `POST /api/cache/evict` returns `404` for unknown entries (spec: `200 {evicted:false}`); missing `wasState`, `bytesReclaimed`, `trashPath` response fields | P3 | Future | OPEN |
+| D-020 | BATCH-15 | `GcRunner` fires-and-forgets agent GC commands; does not await `AckCommand` acks; run reports Complete before agent side confirms eviction | P2 | Future | OPEN |
+
 Legend:
 - P1 = Critical (never enters tracker; always becomes Corrective Task 0 in next batch)
 - P2 = Should fix (tracked here, assigned target batch)

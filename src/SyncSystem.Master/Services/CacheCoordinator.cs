@@ -11,12 +11,18 @@ public interface INasReader
     string ArchivePath(string bundleId, string version, string name);
     string RawFilePath(string bundleId, string version, string name);
     Task CopyAsync(string sourcePath, string destPath, IProgress<long>? progress, CancellationToken ct);
+    // Phase 11: GC helpers
+    IReadOnlyList<string> ListVersionsOnDisk(string bundleId);
+    long ComputeVersionSize(string bundleId, string version);
+    string NasRoot { get; }
 }
 
 public sealed class NasReader : INasReader
 {
     private readonly string _nasRoot;
     private readonly int    _bufferSize;
+
+    public string NasRoot => _nasRoot;
 
     public NasReader(IConfiguration config)
     {
@@ -35,6 +41,29 @@ public sealed class NasReader : INasReader
 
     public string RawFilePath(string bundleId, string version, string name) =>
         Path.Combine(_nasRoot, "bundles", bundleId, "versions", version, name);
+
+    public IReadOnlyList<string> ListVersionsOnDisk(string bundleId)
+    {
+        var versionsDir = Path.Combine(_nasRoot, "bundles", bundleId, "versions");
+        if (!Directory.Exists(versionsDir)) return Array.Empty<string>();
+        return Directory.GetDirectories(versionsDir)
+            .Select(d => Path.GetFileName(d)!)
+            .Where(n => !string.IsNullOrEmpty(n))
+            .ToList();
+    }
+
+    public long ComputeVersionSize(string bundleId, string version)
+    {
+        var dir = Path.Combine(_nasRoot, "bundles", bundleId, "versions", version);
+        if (!Directory.Exists(dir)) return 0;
+        try
+        {
+            return new DirectoryInfo(dir)
+                .EnumerateFiles("*", SearchOption.AllDirectories)
+                .Sum(f => f.Length);
+        }
+        catch { return 0; }
+    }
 
     public async Task CopyAsync(string sourcePath, string destPath, IProgress<long>? progress, CancellationToken ct)
     {

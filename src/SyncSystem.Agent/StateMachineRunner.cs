@@ -20,6 +20,7 @@ public sealed class StateMachineRunner : BackgroundService
     private readonly ILogger<StateMachineRunner> _log;
     private readonly ICacheCoordinator? _relayCache;
     private readonly RecordingCommandHandler? _recordingHandler;
+    private readonly AgentBundleGcService? _bundleGcService;
 
     public ChannelWriter<Command> CommandWriter => _channel.Writer;
 
@@ -37,10 +38,12 @@ public sealed class StateMachineRunner : BackgroundService
         TimeProvider time,
         ILogger<StateMachineRunner> log,
         ICacheCoordinator? relayCache = null,
-        RecordingCommandHandler? recordingHandler = null)
+        RecordingCommandHandler? recordingHandler = null,
+        AgentBundleGcService? bundleGcService = null)
     {
         _hub              = hub;
         _recordingHandler = recordingHandler;
+        _bundleGcService  = bundleGcService;
         _db            = db;
         _transfer      = transfer;
         _chunkedEngine = chunkedEngine;
@@ -100,6 +103,11 @@ public sealed class StateMachineRunner : BackgroundService
                         if (_recordingHandler is not null)
                             await _recordingHandler.HandleEvictSessionAsync(cmd, stoppingToken);
                         else _log.LogWarning("RecordingCommandHandler not registered");
+                        break;
+                    case "RunGarbageCollection":
+                        if (_bundleGcService is not null)
+                            await HandleRunGarbageCollectionAsync(cmd, stoppingToken);
+                        else _log.LogWarning("AgentBundleGcService not registered, ignoring RunGarbageCollection");
                         break;
                     default:
                         _log.LogWarning("Unknown command action: {Action}", cmd.Action);
@@ -635,6 +643,22 @@ public sealed class StateMachineRunner : BackgroundService
     {
         try { await _hub.AckCommandAsync(new CommandAck(commandId, result, errorDetail), ct); }
         catch (Exception ex) { _log.LogWarning(ex, "Failed to ack command {CommandId}", commandId); }
+    }
+
+    private async Task HandleRunGarbageCollectionAsync(Command cmd, CancellationToken ct)
+    {
+        _log.LogInformation("Handling RunGarbageCollection: {CommandId}", cmd.CommandId);
+        try
+        {
+            await _bundleGcService!.RunGcAsync(ct);
+            await SafeAckAsync(cmd.CommandId, "Complete", null, ct);
+        }
+        catch (OperationCanceledException) { throw; }
+        catch (Exception ex)
+        {
+            _log.LogError(ex, "RunGarbageCollection failed");
+            await SafeAckAsync(cmd.CommandId, "Failed", ex.Message, ct);
+        }
     }
 
     private async Task HandleCacheWarmAsync(Command cmd, CancellationToken ct)

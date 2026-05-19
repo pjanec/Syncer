@@ -67,9 +67,9 @@ public sealed class StartupRehydrationService : IHostedService
                 return;
             }
 
-            if (doc.SchemaVersion < 1 || doc.SchemaVersion > 5)
+            if (doc.SchemaVersion < 1 || doc.SchemaVersion > 6)
             {
-                _log.LogCritical("Unknown snapshot schema version {V}. Expected 1-5. Exiting.", doc.SchemaVersion);
+                _log.LogCritical("Unknown snapshot schema version {V}. Expected 1-6. Exiting.", doc.SchemaVersion);
                 Environment.Exit(1);
                 return;
             }
@@ -89,6 +89,7 @@ public sealed class StartupRehydrationService : IHostedService
                         StaleAfter = b.StaleAfter,
                         ChunkSizeBytes = b.ChunkSizeBytes,
                         ScopeSpec = b.ScopeSpec,
+                        RequiredForSession = b.RequiredForSession,
                     }, cancellationToken);
                 }
                 catch (ConflictException) { /* skip duplicate */ }

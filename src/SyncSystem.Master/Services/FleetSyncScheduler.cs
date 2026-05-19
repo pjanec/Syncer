@@ -10,17 +10,21 @@ public sealed class FleetSyncScheduler : BackgroundService
     private readonly IFleetSyncModeService _fleetSync;
     private readonly TimeProvider _time;
     private readonly ILogger<FleetSyncScheduler> _log;
+    // Phase 11: defer fleet sync when GC is running
+    private IGcRunner? _gcRunner;
 
     public FleetSyncScheduler(
         ISiteConfigStore config,
         IFleetSyncModeService fleetSync,
         TimeProvider time,
-        ILogger<FleetSyncScheduler> log)
+        ILogger<FleetSyncScheduler> log,
+        IGcRunner? gcRunner = null)
     {
         _config = config;
         _fleetSync = fleetSync;
         _time = time;
         _log = log;
+        _gcRunner = gcRunner;
     }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -44,6 +48,13 @@ public sealed class FleetSyncScheduler : BackgroundService
         {
             var cfg = _config.Current.Operational.FleetSync;
             if (cfg is null) return; // No fleet sync config — scheduler disabled
+
+            // Phase 11: defer fleet sync if GC is running
+            if (_gcRunner?.IsRunning == true)
+            {
+                _log.LogDebug("FleetSyncScheduler: GC run in progress, deferring fleet sync reconcile");
+                return;
+            }
 
             // Reload poll interval in case config changed
             var pollSeconds = cfg.PollIntervalSeconds > 0 ? cfg.PollIntervalSeconds : 60;

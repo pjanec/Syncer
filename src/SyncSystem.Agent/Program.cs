@@ -130,6 +130,9 @@ try
         builder.Services.AddSingleton<RecordingUploader>();
         builder.Services.AddSingleton<RecordingCommandHandler>();
         builder.Services.AddHostedService<RecordingGarbageCollector>();
+        // Phase 11: agent-local bundle GC
+        builder.Services.AddSingleton<AgentBundleGcService>();
+        builder.Services.AddHostedService<AgentBundleGcService>(sp => sp.GetRequiredService<AgentBundleGcService>());
     }
 
     builder.Services.AddHostedService<SyncAgentWorker>();

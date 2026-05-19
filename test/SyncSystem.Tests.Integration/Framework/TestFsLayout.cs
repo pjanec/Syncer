@@ -49,6 +49,24 @@ public sealed class TestFsLayout
     public static string NasRawFilePath(string nasRoot, string bundleId, string version, string fileName)
         => Path.Combine(nasRoot, "bundles", bundleId, "versions", version, fileName);
 
+    // ── Phase 11 GC path helpers ───────────────────────────────────────────────
+
+    /// <summary>Directory containing all on-NAS versions for a bundle.</summary>
+    public string NasVersionsDir(string bundleId)
+        => Path.Combine(NasRoot, "bundles", bundleId, "versions");
+
+    /// <summary>A specific on-NAS version directory for a bundle.</summary>
+    public string NasVersionDir(string bundleId, string version)
+        => Path.Combine(NasVersionsDir(bundleId), version);
+
+    /// <summary>NAS trash directory where evicted versions are moved.</summary>
+    public string NasTrashDir()
+        => Path.Combine(NasRoot, "bundles", "_trash");
+
+    /// <summary>Agent-local versions directory for a bundle.</summary>
+    public string AgentVersionsDir(string agentId, string bundleId)
+        => Path.Combine(AgentDataRoot(agentId), "versions", bundleId);
+
     public static string GlobalTestRoot() =>
         Environment.GetEnvironmentVariable("SYNC_TEST_ROOT")
             ?? Path.Combine(Path.GetTempPath(), "SyncSystem.Tests");

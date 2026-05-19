@@ -514,6 +514,57 @@ public sealed class AgentDb : IDisposable
         finally { _lock.Release(); }
     }
 
+    // ── Phase 11: GC deletion methods ──────────────────────────────────────────────────────────
+
+    /// <summary>Retrieves activation history for a bundle ordered by activated_at descending.</summary>
+    public async Task<IReadOnlyList<(string Version, DateTimeOffset ActivatedAt)>> GetActivationHistoryAsync(
+        string bundleId, CancellationToken ct = default)
+    {
+        await _lock.WaitAsync(ct);
+        try
+        {
+            using var cmd = _db.CreateCommand();
+            cmd.CommandText = "SELECT version, activated_at FROM ActivationHistory WHERE bundle_id = @bid ORDER BY activated_at DESC";
+            cmd.Parameters.AddWithValue("@bid", bundleId);
+            using var reader = await cmd.ExecuteReaderAsync(ct);
+            var rows = new List<(string, DateTimeOffset)>();
+            while (await reader.ReadAsync(ct))
+                rows.Add((reader.GetString(0), DateTimeOffset.Parse(reader.GetString(1))));
+            return rows;
+        }
+        finally { _lock.Release(); }
+    }
+
+    /// <summary>Deletes the InstalledVersion row for (bundleId, version). Must be called under external lock or as part of a transaction.</summary>
+    public async Task DeleteInstalledVersionAsync(string bundleId, string version, CancellationToken ct = default)
+    {
+        await _lock.WaitAsync(ct);
+        try
+        {
+            using var cmd = _db.CreateCommand();
+            cmd.CommandText = "DELETE FROM InstalledVersion WHERE bundle_id = @bid AND version = @ver";
+            cmd.Parameters.AddWithValue("@bid", bundleId);
+            cmd.Parameters.AddWithValue("@ver", version);
+            await cmd.ExecuteNonQueryAsync(ct);
+        }
+        finally { _lock.Release(); }
+    }
+
+    /// <summary>Deletes ChunkState rows for (bundleId, version). Returns number of rows deleted.</summary>
+    public async Task<int> DeleteChunkStateRowsAsync(string bundleId, string version, CancellationToken ct = default)
+    {
+        await _lock.WaitAsync(ct);
+        try
+        {
+            using var cmd = _db.CreateCommand();
+            cmd.CommandText = "DELETE FROM ChunkState WHERE bundle_id = @bid AND version = @ver";
+            cmd.Parameters.AddWithValue("@bid", bundleId);
+            cmd.Parameters.AddWithValue("@ver", version);
+            return await cmd.ExecuteNonQueryAsync(ct);
+        }
+        finally { _lock.Release(); }
+    }
+
     // ── TransferJob ─────────────────────────────────────────────────────────────────────────────
 
     public async Task<TransferJobRow?> GetTransferJobAsync(string commandId, CancellationToken ct = default)

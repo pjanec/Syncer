@@ -95,7 +95,7 @@ public sealed class SnapshotWriter : ISnapshotWriter
         var fsm = FleetSyncMode.Current;
         return new SnapshotDocument
         {
-            SchemaVersion = 5,
+            SchemaVersion = 6,
             SnapshotAt = _time.GetUtcNow(),
             Bundles = BundleRegistry.ListAll().Select(b => new BundleSnapshot
             {
@@ -107,6 +107,7 @@ public sealed class SnapshotWriter : ISnapshotWriter
                 StaleAfter = b.StaleAfter,
                 ChunkSizeBytes = b.ChunkSizeBytes,
                 ScopeSpec = b.ScopeSpec,
+                RequiredForSession = b.RequiredForSession,
             }).ToList(),
             PublishedVersions = VersionStore.GetAll().Select(v => new VersionSnapshot
             {
@@ -205,7 +206,7 @@ public sealed class SnapshotWriter : ISnapshotWriter
 
 public sealed class SnapshotDocument
 {
-    public int SchemaVersion { get; set; } = 5;
+    public int SchemaVersion { get; set; } = 6;
     public DateTimeOffset SnapshotAt { get; set; }
     public List<BundleSnapshot> Bundles { get; set; } = new();
     public List<VersionSnapshot> PublishedVersions { get; set; } = new();
@@ -219,6 +220,8 @@ public sealed class SnapshotDocument
     public List<TransactionSnapshot> Transactions { get; set; } = new();
     // Phase 10
     public FleetSyncModeSnapshot? FleetSyncMode { get; set; }
+    // Phase 11
+    public DateTimeOffset? GcLastScheduledRun { get; set; }
 }
 
 // Phase 10
@@ -240,6 +243,7 @@ public sealed class BundleSnapshot
     public string StaleAfter { get; set; } = "";
     public int ChunkSizeBytes { get; set; }
     public SyncSystem.Contracts.BundleScopeSpec? ScopeSpec { get; set; }
+    public bool RequiredForSession { get; set; } = false;
 }
 
 public sealed class VersionSnapshot
