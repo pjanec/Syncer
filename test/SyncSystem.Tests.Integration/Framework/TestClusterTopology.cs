@@ -18,6 +18,9 @@ public sealed record TestClusterTopology
     // Phase 4: master config overrides applied as env vars during test startup
     public Dictionary<string, string>? MasterConfigOverrides { get; init; }
 
+    // Phase 8: per-agent config overrides applied as env vars during test startup
+    public Dictionary<string, string>? AgentConfigOverrides { get; init; }
+
     public TestClusterTopology WithMasterConfig(Action<Dictionary<string, string>> configure)
     {
         var overrides = MasterConfigOverrides is null

@@ -50,7 +50,30 @@ public sealed class TestCluster : IAsyncDisposable
     {
         var app = FakeApps.FirstOrDefault(f => f.LogicalNodeId == logicalNodeId)
             ?? throw new InvalidOperationException($"No FakeApp for logicalNodeId={logicalNodeId}");
-        return new FakeAppHandle(app.ApiBase, logicalNodeId);
+        // Find the agent hosting this logicalNodeId to determine DataRoot
+        var agentId = AgentIdForLn(logicalNodeId);
+        var dataRoot = agentId is not null ? Fs.AgentDataRoot(agentId) : "";
+        return new FakeAppHandle(app.ApiBase, logicalNodeId, dataRoot);
+    }
+
+    /// <summary>Returns the AgentProcess hosting the given logicalNodeId.</summary>
+    public AgentProcess AgentHostingLn(int logicalNodeId)
+    {
+        var agentId = AgentIdForLn(logicalNodeId)
+            ?? throw new InvalidOperationException($"No agent found for logicalNodeId={logicalNodeId}");
+        return Agents.First(a => a.AgentId == agentId);
+    }
+
+    private string? AgentIdForLn(int logicalNodeId)
+    {
+        // Look in topology's LogicalNodeAssignments (agentId → lnIds[])
+        foreach (var (agentId, lnIds) in _topo.LogicalNodeAssignments)
+        {
+            if (lnIds.Contains(logicalNodeId)) return agentId;
+        }
+        // Fall back: single-agent case — if only one agent and no explicit assignments
+        if (Agents.Count == 1) return Agents[0].AgentId;
+        return null;
     }
 
     public TestAgentClient AgentClient(string agentId) =>
@@ -111,7 +134,7 @@ public sealed class TestCluster : IAsyncDisposable
         {
             var port = AllocatePort();
             agentPorts[agentId] = port;
-            agents.Add(AgentProcess.Create(agentId, fs, masterBaseUrl, port, output));
+            agents.Add(AgentProcess.Create(agentId, fs, masterBaseUrl, port, output, topo.AgentConfigOverrides));
         }
 
         var fakeApps = new List<FakeAppProcess>();

@@ -59,6 +59,9 @@ public sealed class TestFsLayout
         return new TestFsLayout(globalTestRoot, runId);
     }
 
+    /// <summary>Phase 8 recording layout rooted at NasRoot/Recordings.</summary>
+    public RecordingsLayout Recordings => new(NasRoot);
+
     public void CreateAll()
     {
         Directory.CreateDirectory(NasRoot);

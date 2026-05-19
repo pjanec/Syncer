@@ -305,5 +305,89 @@ public sealed class TestMasterClient : IDisposable
         return await r.Content.ReadFromJsonAsync<SafeWindowStatusDto>(opts, ct);
     }
 
+    // ── Phase 8: Recording / Session endpoints ──────────────────────────────────────────────────
+
+    private static readonly System.Text.Json.JsonSerializerOptions _jsonOpts =
+        new() { PropertyNameCaseInsensitive = true };
+
+    public async Task<DeclareRecordingResponse> DeclareRecordingAsync(
+        string sessionId, int logicalNodeId, IReadOnlyList<DeclaredFileMeta>? files,
+        CancellationToken ct = default)
+    {
+        var body = new { sessionId, logicalNodeId, files };
+        var r = await _http.PostAsJsonAsync("/api/recordings", body, ct);
+        r.EnsureSuccessStatusCode();
+        return (await r.Content.ReadFromJsonAsync<DeclareRecordingResponse>(_jsonOpts, ct))!;
+    }
+
+    public Task<HttpResponseMessage> DeclareRecordingRawAsync(
+        string sessionId, int logicalNodeId, IReadOnlyList<DeclaredFileMeta>? files,
+        CancellationToken ct = default)
+    {
+        var body = new { sessionId, logicalNodeId, files };
+        return _http.PostAsJsonAsync("/api/recordings", body, ct);
+    }
+
+    public async Task<FinalizeResult> FinalizeSessionAsync(
+        string sessionId,
+        FinalizeSessionRequest? request = null,
+        bool force = false,
+        CancellationToken ct = default)
+    {
+        var url = $"/api/sessions/{sessionId}/finalize" + (force ? "?force=true" : "");
+        var body = request is not null
+            ? (HttpContent)System.Net.Http.Json.JsonContent.Create(request)
+            : new System.Net.Http.StringContent("{}", System.Text.Encoding.UTF8, "application/json");
+        var r = await _http.PostAsync(url, body, ct);
+        r.EnsureSuccessStatusCode();
+        return (await r.Content.ReadFromJsonAsync<FinalizeResult>(_jsonOpts, ct))!;
+    }
+
+    public Task<HttpResponseMessage> FinalizeSessionRawAsync(
+        string sessionId, bool force = false, FinalizeSessionRequest? body = null, CancellationToken ct = default)
+    {
+        var url = $"/api/sessions/{sessionId}/finalize" + (force ? "?force=true" : "");
+        var content = body is not null
+            ? (HttpContent)System.Net.Http.Json.JsonContent.Create(body)
+            : new System.Net.Http.StringContent("{}", System.Text.Encoding.UTF8, "application/json");
+        return _http.PostAsync(url, content, ct);
+    }
+
+    public async Task<SessionsPageResponse?> GetSessionsAsync(int? limit = null, string? cursor = null, string? status = null, CancellationToken ct = default)
+    {
+        var url = "/api/sessions";
+        var qs = new List<string>();
+        if (limit.HasValue) qs.Add($"limit={limit}");
+        if (!string.IsNullOrEmpty(cursor)) qs.Add($"cursor={Uri.EscapeDataString(cursor)}");
+        if (!string.IsNullOrEmpty(status)) qs.Add($"status={Uri.EscapeDataString(status)}");
+        if (qs.Count > 0) url += "?" + string.Join("&", qs);
+
+        var r = await _http.GetAsync(url, ct);
+        if (!r.IsSuccessStatusCode) return null;
+        return await r.Content.ReadFromJsonAsync<SessionsPageResponse>(_jsonOpts, ct);
+    }
+
+    public async Task<SessionDto?> GetSessionAsync(string sessionId, CancellationToken ct = default)
+    {
+        var r = await _http.GetAsync($"/api/sessions/{sessionId}", ct);
+        if (r.StatusCode == System.Net.HttpStatusCode.NotFound) return null;
+        r.EnsureSuccessStatusCode();
+        return await r.Content.ReadFromJsonAsync<SessionDto>(_jsonOpts, ct);
+    }
+
+    public async Task<HttpResponseMessage> DeleteSessionAsync(string sessionId, CancellationToken ct = default)
+    {
+        return await _http.DeleteAsync($"/api/sessions/{sessionId}", ct);
+    }
+
+    public async Task<ReplayResponse?> ReplaySessionAsync(
+        string sessionId, IReadOnlyList<int> logicalNodeIds, CancellationToken ct = default)
+    {
+        var body = new { sessionId, logicalNodeIds };
+        var r = await _http.PostAsJsonAsync("/api/recordings/replay", body, ct);
+        r.EnsureSuccessStatusCode();
+        return await r.Content.ReadFromJsonAsync<ReplayResponse>(_jsonOpts, ct);
+    }
+
     public void Dispose() => _http.Dispose();
 }

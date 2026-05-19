@@ -14,6 +14,7 @@ public sealed class SyncHub : Hub
     private readonly IIntentDispatcher _dispatcher;
     private readonly ISiteConfigStore _config;
     private readonly ISafeWindowCoordinator _coordinator;
+    private readonly ISessionService _sessionService;
     private readonly TimeProvider _time;
     private readonly ILogger<SyncHub> _log;
 
@@ -25,6 +26,7 @@ public sealed class SyncHub : Hub
         IIntentDispatcher dispatcher,
         ISiteConfigStore config,
         ISafeWindowCoordinator coordinator,
+        ISessionService sessionService,
         TimeProvider time,
         ILogger<SyncHub> log)
     {
@@ -35,6 +37,7 @@ public sealed class SyncHub : Hub
         _dispatcher = dispatcher;
         _config = config;
         _coordinator = coordinator;
+        _sessionService = sessionService;
         _time = time;
         _log = log;
     }
@@ -58,6 +61,17 @@ public sealed class SyncHub : Hub
             {
                 // Re-prime coordinator so it knows this agent is still waiting
                 await _coordinator.NotifyAwaitingAsync(agentId, intent.BundleId, Context.ConnectionAborted);
+            }
+            else if (intent.Kind is "RecordingUpload" or "RecordingDownload" or "EvictSession"
+                     && intent.State is "Pending" or "Executing")
+            {
+                // Re-dispatch recording intents that are in-flight
+                if (intent.Kind == "RecordingUpload")
+                    await _dispatcher.DispatchRecordingUploadAsync(intent, Context.ConnectionAborted);
+                else if (intent.Kind == "RecordingDownload")
+                    await _dispatcher.DispatchRecordingDownloadAsync(intent, Context.ConnectionAborted);
+                else if (intent.Kind == "EvictSession")
+                    await _dispatcher.DispatchEvictSessionAsync(intent, Context.ConnectionAborted);
             }
             else
                 await _dispatcher.DispatchStageAsync(intent, Context.ConnectionAborted);
@@ -145,6 +159,16 @@ public sealed class SyncHub : Hub
                     await _intentRepo.UpdateStateAsync(intent.IntentId, "Complete");
                     _log.LogInformation("CacheWarm intent {IntentId} complete for relay {AgentId}",
                         intent.IntentId, intent.AgentId);
+                    break;
+                }
+
+                // Phase 8: recording upload/download/evict complete
+                if (intent.Kind is "RecordingUpload" or "RecordingDownload" or "EvictSession")
+                {
+                    await _intentRepo.UpdateStateAsync(intent.IntentId, "Complete");
+                    _log.LogInformation("{Kind} intent {IntentId} complete", intent.Kind, intent.IntentId);
+                    if (intent.Kind == "RecordingUpload" && intent.SessionId is not null)
+                        await _sessionService.RecordUploadCompleteAsync(intent.SessionId, intent.LogicalNodeId ?? 0);
                     break;
                 }
 

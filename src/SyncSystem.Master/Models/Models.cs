@@ -19,6 +19,11 @@ public sealed class Intent
     public string? SourceCapability { get; set; }
     // Phase 5
     public string Kind { get; set; } = "Deploy";
+    // Phase 8: recording intents
+    public string? SessionId { get; set; }
+    public int? LogicalNodeId { get; set; }
+    public IReadOnlyList<SyncSystem.Contracts.DeclaredFileMeta>? DeclaredFiles { get; set; }
+    public int? TotalChunks { get; set; }
 }
 
 public sealed class HistoryEntry
@@ -85,4 +90,28 @@ public sealed class OperatorMessage
 
     public static OperatorMessage Warning(string title, string detail) =>
         new() { MessageId = Guid.NewGuid().ToString(), Severity = "warning", Title = title, Detail = detail, CreatedAt = DateTimeOffset.UtcNow };
+}
+
+// ── Phase 8: Recording session models ──────────────────────────────────────────────────────────
+
+public enum SessionStatus { Pending, Complete, Partial, Deleted }
+
+public sealed class UploadIntentRecord
+{
+    public int LogicalNodeId { get; set; }
+    public string IntentId { get; set; } = "";
+    public string State { get; set; } = "Pending"; // Pending | Complete | Failed
+}
+
+public sealed class RecordingSession
+{
+    public string SessionId { get; set; } = "";
+    public SessionStatus Status { get; set; } = SessionStatus.Pending;
+    public DateTimeOffset CreatedAt { get; set; }
+    public DateTimeOffset UpdatedAt { get; set; }
+    public DateTimeOffset? FinalizedAt { get; set; }
+    public List<UploadIntentRecord> UploadIntents { get; set; } = new();
+    public List<int>? ExpectedNodes { get; set; }
+    public List<int>? ParticipatingNodes { get; set; }
+    public List<int>? MissingNodes { get; set; }
 }

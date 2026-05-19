@@ -10,6 +10,8 @@ public sealed class SyncAgentWorker : BackgroundService
     private readonly AgentSliceManager _sliceManager;
     private readonly IConfiguration _config;
     private readonly ILogger<SyncAgentWorker> _log;
+    private readonly IRecordingUploadRepository? _recordingRepo;
+    private readonly RecordingCommandHandler? _recordingHandler;
 
     public SyncAgentWorker(
         IHubProxy hub,
@@ -17,14 +19,18 @@ public sealed class SyncAgentWorker : BackgroundService
         AgentDb db,
         AgentSliceManager sliceManager,
         IConfiguration config,
-        ILogger<SyncAgentWorker> log)
+        ILogger<SyncAgentWorker> log,
+        IRecordingUploadRepository? recordingRepo = null,
+        RecordingCommandHandler? recordingHandler = null)
     {
-        _hub = hub;
-        _stateMachine = stateMachine;
-        _db = db;
-        _sliceManager = sliceManager;
-        _config = config;
-        _log = log;
+        _hub              = hub;
+        _stateMachine     = stateMachine;
+        _db               = db;
+        _sliceManager     = sliceManager;
+        _config           = config;
+        _log              = log;
+        _recordingRepo    = recordingRepo;
+        _recordingHandler = recordingHandler;
     }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -58,7 +64,10 @@ public sealed class SyncAgentWorker : BackgroundService
             try
             {
                 var installedVersions = await GetInstalledVersionsAsync(ct);
-                var request = new RegisterRequest(agentId, capabilities, installedVersions);
+                var activeUploads = _recordingRepo is not null
+                    ? await _recordingRepo.GetActiveProgressAsync(ct)
+                    : null;
+                var request = new RegisterRequest(agentId, capabilities, installedVersions, activeUploads);
                 var response = await _hub.RegisterAsync(request, ct);
                 _log.LogInformation("Registered with master. AgentId={AgentId}", response.AssignedAgentId);
 
@@ -77,6 +86,10 @@ public sealed class SyncAgentWorker : BackgroundService
 
         // Re-register whenever SignalR reconnects (master restart scenario)
         _hub.Reconnected += _ => RegisterAsync(stoppingToken);
+
+        // Recover in-progress recording uploads
+        if (_recordingHandler is not null)
+            await _recordingHandler.RecoverRecordingJobsAsync(stoppingToken);
 
         // Connect with retry
         while (!stoppingToken.IsCancellationRequested)

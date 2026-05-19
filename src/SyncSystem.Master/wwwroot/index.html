@@ -26,6 +26,9 @@
         .segment-header td { background: #e9ecef; font-weight: 700; color: #495057; }
         .segment-unassigned td { background: #fff8e1; }
         .config-stale { color: #856404; font-style: italic; font-size: 12px; }
+        .badge-finalized { background: #cce5ff; color: #004085; }
+        .badge-deleted   { background: #e2e3e5; color: #383d41; }
+        .badge-active    { background: #fff3cd; color: #856404; }
         #config-banner { display: none; background: #fff3cd; border: 1px solid #ffc107; border-radius: 6px; padding: 10px 16px; margin-bottom: 12px; font-size: 13px; }
     </style>
 </head>
@@ -52,6 +55,12 @@
     <div class="card">
         <h2>Operator Messages</h2>
         <div id="messages-table"><div class="empty">No messages</div></div>
+    </div>
+
+    <div class="card">
+        <h2>Sessions</h2>
+        <div id="sessions-status" style="font-size:13px;color:#6c757d;margin-bottom:8px;"></div>
+        <div id="sessions-table"><div class="empty">No sessions</div></div>
     </div>
 
     <script src="app.js"></script>

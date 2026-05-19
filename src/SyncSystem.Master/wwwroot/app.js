@@ -147,6 +147,90 @@ async function loadMessages() {
     } catch (e) { console.error('Messages load error', e); }
 }
 
+async function loadSessions() {
+    try {
+        const r = await fetch('/api/sessions?limit=50');
+        const statusEl = document.getElementById('sessions-status');
+        if (!r.ok) {
+            statusEl.textContent = `Error loading sessions: ${r.status}`;
+            return;
+        }
+        const data = await r.json();
+        const items = data.items || [];
+        statusEl.textContent = `${items.length} session(s) — refreshed ${new Date().toLocaleTimeString()}`;
+        if (items.length === 0) {
+            document.getElementById('sessions-table').innerHTML = '<div class="empty">No sessions</div>';
+            return;
+        }
+        let html = '<table><thead><tr><th>Session ID</th><th>Status</th><th>Uploads</th><th>Created</th><th>Actions</th></tr></thead><tbody>';
+        for (const s of items) {
+            const uploads = (s.uploadIntents || [])
+                .map(u => `LN${u.logicalNodeId}: ${u.state}`)
+                .join(', ') || '—';
+            const canFinalize = s.status === 'Active';
+            const canDelete   = s.status !== 'Deleted';
+            const canReplay   = s.status === 'Finalized';
+            const lns = (s.uploadIntents || []).map(u => u.logicalNodeId);
+            const sid = s.sessionId;
+            const actions = [
+                canFinalize ? `<button onclick="finalizeSession('${sid}')">Finalize</button>` : '',
+                canReplay   ? `<button onclick="replaySession('${sid}', [${lns.join(',')}])">Replay</button>` : '',
+                canDelete   ? `<button onclick="deleteSession('${sid}')" style="color:red">Delete</button>` : '',
+            ].filter(Boolean).join(' ');
+            html += `<tr>
+                <td style="font-family:monospace;font-size:12px">${sid}</td>
+                <td>${badge(s.status)}</td>
+                <td style="font-size:12px">${uploads}</td>
+                <td>${new Date(s.createdAt).toLocaleString()}</td>
+                <td>${actions}</td>
+            </tr>`;
+        }
+        html += '</tbody></table>';
+        document.getElementById('sessions-table').innerHTML = html;
+    } catch (e) {
+        console.error('Sessions load error', e);
+    }
+}
+
+async function finalizeSession(sessionId) {
+    try {
+        const r = await fetch(`/api/sessions/${sessionId}/finalize`, { method: 'POST' });
+        if (!r.ok) {
+            const txt = await r.text();
+            alert(`Finalize failed (${r.status}): ${txt}`);
+        }
+    } catch (e) { alert(`Finalize error: ${e}`); }
+    await loadSessions();
+}
+
+async function deleteSession(sessionId) {
+    if (!confirm(`Delete session ${sessionId}?`)) return;
+    try {
+        const r = await fetch(`/api/sessions/${sessionId}`, { method: 'DELETE' });
+        if (!r.ok) {
+            const txt = await r.text();
+            alert(`Delete failed (${r.status}): ${txt}`);
+        }
+    } catch (e) { alert(`Delete error: ${e}`); }
+    await loadSessions();
+}
+
+async function replaySession(sessionId, logicalNodeIds) {
+    try {
+        const r = await fetch('/api/recordings/replay', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ sessionId, logicalNodeIds }),
+        });
+        if (!r.ok) {
+            const txt = await r.text();
+            alert(`Replay failed (${r.status}): ${txt}`);
+        } else {
+            alert('Replay dispatched');
+        }
+    } catch (e) { alert(`Replay error: ${e}`); }
+}
+
 async function refresh() {
     document.getElementById('status').textContent = `Last refresh: ${new Date().toLocaleTimeString()}`;
 
@@ -173,6 +257,7 @@ async function refresh() {
         loadGroups(),
         loadIntents(),
         loadMessages(),
+        loadSessions(),
     ]);
 }
 

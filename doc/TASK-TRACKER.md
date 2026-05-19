@@ -126,17 +126,17 @@
 **Design:** [phase8_design.md](phase8_design.md) | **Test Design:** [phase8_test_design.md](phase8_test_design.md)
 **Goal:** Deliver the first upward data-flow in the system — per-node recording zip staging on the agent, chunked upload (64 MB chunks, per-chunk SHA-256, resume across restarts) from node directly to master (no relay), master receive and NAS persist, session lifecycle (auto-create, per-node status tracking, finalize with `_session.json`), session listing and deletion with `EvictSession` broadcast, replay flow (agent downloads from master, extracts locally), node-local LRU GC for extracted recordings, and the complete Phase 8 test framework additions and integration test suite.
 
-- [ ] **SYN-P8-001** Agent Recording Zip Staging → [details](TASK-DETAIL.md#syn-p8-001-agent-recording-zip-staging)
-- [ ] **SYN-P8-002** Chunked Recording Upload → [details](TASK-DETAIL.md#syn-p8-002-chunked-recording-upload)
-- [ ] **SYN-P8-003** Master Recording Receive and NAS Staging → [details](TASK-DETAIL.md#syn-p8-003-master-recording-receive-and-nas-staging)
-- [ ] **SYN-P8-004** Session Lifecycle on Master → [details](TASK-DETAIL.md#syn-p8-004-session-lifecycle-on-master)
-- [ ] **SYN-P8-005** Session Listing and Deletion → [details](TASK-DETAIL.md#syn-p8-005-session-listing-and-deletion)
-- [ ] **SYN-P8-006** Replay Flow → [details](TASK-DETAIL.md#syn-p8-006-replay-flow)
-- [ ] **SYN-P8-007** Node-Local LRU GC for Recordings → [details](TASK-DETAIL.md#syn-p8-007-node-local-lru-gc-for-recordings)
-- [ ] **SYN-P8-008** Upload Resume Across Restarts → [details](TASK-DETAIL.md#syn-p8-008-upload-resume-across-restarts)
-- [ ] **SYN-P8-009** Test Framework Phase 8 Additions → [details](TASK-DETAIL.md#syn-p8-009-test-framework-phase-8-additions)
-- [ ] **SYN-P8-010** Phase 8 Integration Tests → [details](TASK-DETAIL.md#syn-p8-010-phase-8-integration-tests)
-- [ ] **SYN-P8-011** Operator UI Sessions Panel → [details](TASK-DETAIL.md#syn-p8-011-operator-ui-sessions-panel)
+- [x] **SYN-P8-001** Agent Recording Zip Staging → [details](TASK-DETAIL.md#syn-p8-001-agent-recording-zip-staging)
+- [x] **SYN-P8-002** Chunked Recording Upload → [details](TASK-DETAIL.md#syn-p8-002-chunked-recording-upload)
+- [x] **SYN-P8-003** Master Recording Receive and NAS Staging → [details](TASK-DETAIL.md#syn-p8-003-master-recording-receive-and-nas-staging)
+- [x] **SYN-P8-004** Session Lifecycle on Master → [details](TASK-DETAIL.md#syn-p8-004-session-lifecycle-on-master)
+- [x] **SYN-P8-005** Session Listing and Deletion → [details](TASK-DETAIL.md#syn-p8-005-session-listing-and-deletion)
+- [x] **SYN-P8-006** Replay Flow → [details](TASK-DETAIL.md#syn-p8-006-replay-flow)
+- [x] **SYN-P8-007** Node-Local LRU GC for Recordings → [details](TASK-DETAIL.md#syn-p8-007-node-local-lru-gc-for-recordings)
+- [x] **SYN-P8-008** Upload Resume Across Restarts → [details](TASK-DETAIL.md#syn-p8-008-upload-resume-across-restarts)
+- [x] **SYN-P8-009** Test Framework Phase 8 Additions → [details](TASK-DETAIL.md#syn-p8-009-test-framework-phase-8-additions)
+- [x] **SYN-P8-010** Phase 8 Integration Tests → [details](TASK-DETAIL.md#syn-p8-010-phase-8-integration-tests)
+- [x] **SYN-P8-011** Operator UI Sessions Panel → [details](TASK-DETAIL.md#syn-p8-011-operator-ui-sessions-panel)
 
 ---
 

@@ -109,6 +109,16 @@ try
     builder.Services.AddSingleton<IHubProxy, HubProxy>();
     builder.Services.AddSingleton<StateMachineRunner>();
     builder.Services.AddHostedService<StateMachineRunner>(sp => sp.GetRequiredService<StateMachineRunner>());
+
+    // Phase 8: recording upload services (work agents only)
+    if (!isRelay)
+    {
+        builder.Services.AddSingleton<IRecordingUploadRepository, RecordingUploadRepository>();
+        builder.Services.AddSingleton<RecordingUploader>();
+        builder.Services.AddSingleton<RecordingCommandHandler>();
+        builder.Services.AddHostedService<RecordingGarbageCollector>();
+    }
+
     builder.Services.AddHostedService<SyncAgentWorker>();
 
     // Phase 5: relay-specific services

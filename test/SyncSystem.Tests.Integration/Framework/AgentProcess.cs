@@ -31,7 +31,7 @@ public sealed class AgentProcess : IAsyncDisposable
         IsRelay      = isRelay;
     }
 
-    public static AgentProcess Create(string agentId, TestFsLayout fs, string masterUrl, int testApiPort, ITestOutputHelper output)
+    public static AgentProcess Create(string agentId, TestFsLayout fs, string masterUrl, int testApiPort, ITestOutputHelper output, Dictionary<string, string>? overrides = null)
     {
         var dataRoot    = fs.AgentDataRoot(agentId);
         var appDataRoot = fs.AgentAppDataRoot(agentId);
@@ -51,6 +51,9 @@ public sealed class AgentProcess : IAsyncDisposable
             ["Testing__ListenPort"]  = testApiPort.ToString(),
             ["ASPNETCORE_URLS"]      = $"http://127.0.0.1:{testApiPort}",
         };
+        if (overrides is not null)
+            foreach (var (k, v) in overrides)
+                env[k] = v;
 
         return new AgentProcess(FindAgentDll(), testApiPort, agentId, env, output);
     }

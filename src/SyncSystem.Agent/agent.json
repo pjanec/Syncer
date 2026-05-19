@@ -35,5 +35,15 @@
     "MaxParallelChunks": 4,
     "MaxChunkAttempts": 3,
     "BufferSizeBytes": 1048576
+  },
+  "Recordings": {
+    "CacheRoot": "",
+    "MaxCacheGB": 50,
+    "WatermarkPercent": 90,
+    "MinRecordingAgeMinutes": 30,
+    "TrashRetentionHours": 24,
+    "GcEnabled": true,
+    "KeepLastNSessions": 20,
+    "StagingRoot": ""
   }
 }

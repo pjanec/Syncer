@@ -29,6 +29,7 @@ public sealed class SnapshotWriter : ISnapshotWriter
     private IIntentRepository IntentRepo => _sp.GetRequiredService<IIntentRepository>();
     private IOperatorMessageQueue Messages => _sp.GetRequiredService<IOperatorMessageQueue>();
     private IFleetState Fleet => _sp.GetRequiredService<IFleetState>();
+    private ISessionRepository SessionRepo => _sp.GetRequiredService<ISessionRepository>();
 
     public SnapshotWriter(
         IConfiguration config,
@@ -91,7 +92,7 @@ public sealed class SnapshotWriter : ISnapshotWriter
     {
         return new SnapshotDocument
         {
-            SchemaVersion = 2,
+            SchemaVersion = 3,
             SnapshotAt = _time.GetUtcNow(),
             Bundles = BundleRegistry.ListAll().Select(b => new BundleSnapshot
             {
@@ -145,13 +146,26 @@ public sealed class SnapshotWriter : ISnapshotWriter
                 .Where(m => m.GroupId is not null)
                 .Select(m => new MembershipSnapshot { AgentId = m.AgentId, GroupId = m.GroupId! })
                 .ToList(),
+            Sessions = SessionRepo.ListAsync().GetAwaiter().GetResult().Select(s => new SessionSnapshot
+            {
+                SessionId = s.SessionId,
+                Status = s.Status.ToString(),
+                CreatedAt = s.CreatedAt,
+                UpdatedAt = s.UpdatedAt,
+                UploadIntents = s.UploadIntents.Select(u => new UploadIntentSnapshot
+                {
+                    LogicalNodeId = u.LogicalNodeId,
+                    IntentId = u.IntentId,
+                    State = u.State,
+                }).ToList(),
+            }).ToList(),
         };
     }
 }
 
 public sealed class SnapshotDocument
 {
-    public int SchemaVersion { get; set; } = 2;
+    public int SchemaVersion { get; set; } = 3;
     public DateTimeOffset SnapshotAt { get; set; }
     public List<BundleSnapshot> Bundles { get; set; } = new();
     public List<VersionSnapshot> PublishedVersions { get; set; } = new();
@@ -159,6 +173,8 @@ public sealed class SnapshotDocument
     public List<MessageSnapshot> Messages { get; set; } = new();
     // Phase 3
     public List<MembershipSnapshot> Membership { get; set; } = new();
+    // Phase 8
+    public List<SessionSnapshot> Sessions { get; set; } = new();
 }
 
 public sealed class BundleSnapshot
@@ -219,4 +235,20 @@ public sealed class MembershipSnapshot
 {
     public string AgentId { get; set; } = "";
     public string GroupId { get; set; } = "";
+}
+
+public sealed class SessionSnapshot
+{
+    public string SessionId { get; set; } = "";
+    public string Status { get; set; } = "";
+    public DateTimeOffset CreatedAt { get; set; }
+    public DateTimeOffset UpdatedAt { get; set; }
+    public List<UploadIntentSnapshot> UploadIntents { get; set; } = new();
+}
+
+public sealed class UploadIntentSnapshot
+{
+    public int LogicalNodeId { get; set; }
+    public string IntentId { get; set; } = "";
+    public string State { get; set; } = "";
 }

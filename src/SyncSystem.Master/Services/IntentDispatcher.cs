@@ -11,6 +11,10 @@ public interface IIntentDispatcher
     Task DispatchVerifyAsync(Intent intent, CancellationToken ct);
     Task DispatchCacheWarmAsync(Intent intent, CancellationToken ct);
     Task DispatchCancelAsync(Intent intent, CancellationToken ct);
+    // Phase 8: recording dispatches
+    Task DispatchRecordingUploadAsync(Intent intent, CancellationToken ct);
+    Task DispatchRecordingDownloadAsync(Intent intent, CancellationToken ct);
+    Task DispatchEvictSessionAsync(Intent intent, CancellationToken ct);
 }
 
 public sealed class IntentDispatcher : IIntentDispatcher
@@ -103,5 +107,47 @@ public sealed class IntentDispatcher : IIntentDispatcher
         var cancelCommandId = intent.ActivateCommandId ?? (intent.IntentId + ":activate");
         var cmd = new Command(cancelCommandId, "Cancel", intent.BundleId, intent.Version);
         await _hubContext.Clients.Client(connId).SendAsync("ReceiveCommand", cmd, ct);
+    }
+
+    public async Task DispatchRecordingUploadAsync(Intent intent, CancellationToken ct)
+    {
+        var connId = _fleet.GetConnectionId(intent.AgentId);
+        if (connId is null) return; // agent offline; stays Pending until reconnect
+
+        var commandId = intent.IntentId + ":upload";
+        intent.StageCommandId = commandId;
+
+        var cmd = new Command(commandId, "UploadRecording", null, null,
+            intent.SessionId, intent.LogicalNodeId, intent.DeclaredFiles);
+        await _hubContext.Clients.Client(connId).SendAsync("ReceiveCommand", cmd, ct);
+        await _intentRepo.UpdateStateAsync(intent.IntentId, "Executing", ct: ct);
+    }
+
+    public async Task DispatchRecordingDownloadAsync(Intent intent, CancellationToken ct)
+    {
+        var connId = _fleet.GetConnectionId(intent.AgentId);
+        if (connId is null) return;
+
+        var commandId = intent.IntentId + ":download";
+        intent.StageCommandId = commandId;
+
+        var cmd = new Command(commandId, "DownloadRecording", null, null,
+            intent.SessionId, intent.LogicalNodeId, null);
+        await _hubContext.Clients.Client(connId).SendAsync("ReceiveCommand", cmd, ct);
+        await _intentRepo.UpdateStateAsync(intent.IntentId, "Executing", ct: ct);
+    }
+
+    public async Task DispatchEvictSessionAsync(Intent intent, CancellationToken ct)
+    {
+        var connId = _fleet.GetConnectionId(intent.AgentId);
+        if (connId is null) return;
+
+        var commandId = intent.IntentId + ":evict";
+        intent.StageCommandId = commandId;
+
+        var cmd = new Command(commandId, "EvictSession", null, null,
+            intent.SessionId, null, null);
+        await _hubContext.Clients.Client(connId).SendAsync("ReceiveCommand", cmd, ct);
+        await _intentRepo.UpdateStateAsync(intent.IntentId, "Executing", ct: ct);
     }
 }

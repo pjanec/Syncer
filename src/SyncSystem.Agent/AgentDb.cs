@@ -121,6 +121,35 @@ public sealed class AgentDb : IDisposable
             );
             CREATE INDEX IF NOT EXISTS IX_ChunkState_Bundle
                 ON ChunkState(bundle_id, version);
+
+            CREATE TABLE IF NOT EXISTS RecordingUploadJob (
+                SessionId TEXT NOT NULL,
+                LogicalNodeId INTEGER NOT NULL,
+                IntentId TEXT NOT NULL,
+                State TEXT NOT NULL,
+                TempZipPath TEXT,
+                SourceFilesJson TEXT NOT NULL DEFAULT '[]',
+                TotalChunks INTEGER,
+                TotalBytes INTEGER,
+                NextChunkIndex INTEGER NOT NULL DEFAULT 0,
+                FailureCount INTEGER NOT NULL DEFAULT 0,
+                StartedAt TEXT,
+                UpdatedAt TEXT NOT NULL,
+                PRIMARY KEY (SessionId, LogicalNodeId)
+            );
+            CREATE INDEX IF NOT EXISTS IX_RecordingUploadJob_State ON RecordingUploadJob(State);
+
+            CREATE TABLE IF NOT EXISTS ExtractedRecording (
+                SessionId TEXT NOT NULL,
+                LogicalNodeId INTEGER NOT NULL,
+                LocalPath TEXT NOT NULL,
+                ExtractedAt TEXT NOT NULL,
+                LastAccessedAt TEXT NOT NULL,
+                SizeBytes INTEGER NOT NULL,
+                ActiveReads INTEGER NOT NULL DEFAULT 0,
+                PRIMARY KEY (SessionId, LogicalNodeId)
+            );
+            CREATE INDEX IF NOT EXISTS IX_ExtractedRecording_LastAccessed ON ExtractedRecording(LastAccessedAt);
             """;
 
         using var cmd = _db.CreateCommand();
@@ -606,6 +635,344 @@ public sealed class AgentDb : IDisposable
         _db.Dispose();
         _lock.Dispose();
     }
+
+    // ── RecordingUploadJob ──────────────────────────────────────────────────────────────────────
+
+    public async Task<RecordingUploadJobRow> GetOrCreateRecordingJobAsync(
+        string sessionId, int logicalNodeId, string intentId,
+        string sourceFilesJson, CancellationToken ct = default)
+    {
+        await _lock.WaitAsync(ct);
+        try
+        {
+            using var cmd = _db.CreateCommand();
+            cmd.CommandText = """
+                INSERT INTO RecordingUploadJob
+                  (SessionId, LogicalNodeId, IntentId, State, SourceFilesJson, NextChunkIndex, FailureCount, UpdatedAt)
+                VALUES (@sid, @ln, @iid, 'Pending', @files, 0, 0, @now)
+                ON CONFLICT(SessionId, LogicalNodeId) DO NOTHING;
+                SELECT SessionId, LogicalNodeId, IntentId, State, TempZipPath, SourceFilesJson,
+                       TotalChunks, TotalBytes, NextChunkIndex, FailureCount, StartedAt, UpdatedAt
+                FROM RecordingUploadJob WHERE SessionId = @sid AND LogicalNodeId = @ln;
+                """;
+            cmd.Parameters.AddWithValue("@sid", sessionId);
+            cmd.Parameters.AddWithValue("@ln", logicalNodeId);
+            cmd.Parameters.AddWithValue("@iid", intentId);
+            cmd.Parameters.AddWithValue("@files", sourceFilesJson);
+            cmd.Parameters.AddWithValue("@now", DateTimeOffset.UtcNow.ToString("O"));
+            using var reader = await cmd.ExecuteReaderAsync(ct);
+            if (!await reader.ReadAsync(ct)) throw new InvalidOperationException("RecordingUploadJob not found after upsert");
+            return ReadUploadJobRow(reader);
+        }
+        finally { _lock.Release(); }
+    }
+
+    public async Task<RecordingUploadJobRow?> GetRecordingJobAsync(
+        string sessionId, int logicalNodeId, CancellationToken ct = default)
+    {
+        await _lock.WaitAsync(ct);
+        try
+        {
+            using var cmd = _db.CreateCommand();
+            cmd.CommandText = """
+                SELECT SessionId, LogicalNodeId, IntentId, State, TempZipPath, SourceFilesJson,
+                       TotalChunks, TotalBytes, NextChunkIndex, FailureCount, StartedAt, UpdatedAt
+                FROM RecordingUploadJob WHERE SessionId = @sid AND LogicalNodeId = @ln;
+                """;
+            cmd.Parameters.AddWithValue("@sid", sessionId);
+            cmd.Parameters.AddWithValue("@ln", logicalNodeId);
+            using var reader = await cmd.ExecuteReaderAsync(ct);
+            if (!await reader.ReadAsync(ct)) return null;
+            return ReadUploadJobRow(reader);
+        }
+        finally { _lock.Release(); }
+    }
+
+    public async Task UpdateRecordingJobStateAsync(
+        string sessionId, int logicalNodeId, string state, CancellationToken ct = default)
+    {
+        await _lock.WaitAsync(ct);
+        try
+        {
+            using var cmd = _db.CreateCommand();
+            cmd.CommandText = """
+                UPDATE RecordingUploadJob SET State = @state, UpdatedAt = @now
+                WHERE SessionId = @sid AND LogicalNodeId = @ln;
+                """;
+            cmd.Parameters.AddWithValue("@state", state);
+            cmd.Parameters.AddWithValue("@now", DateTimeOffset.UtcNow.ToString("O"));
+            cmd.Parameters.AddWithValue("@sid", sessionId);
+            cmd.Parameters.AddWithValue("@ln", logicalNodeId);
+            await cmd.ExecuteNonQueryAsync(ct);
+        }
+        finally { _lock.Release(); }
+    }
+
+    public async Task SetRecordingJobTempZipAsync(
+        string sessionId, int logicalNodeId, string tempZipPath, int totalChunks, long totalBytes,
+        CancellationToken ct = default)
+    {
+        await _lock.WaitAsync(ct);
+        try
+        {
+            using var cmd = _db.CreateCommand();
+            cmd.CommandText = """
+                UPDATE RecordingUploadJob
+                SET TempZipPath = @path, TotalChunks = @chunks, TotalBytes = @bytes,
+                    State = 'Uploading', StartedAt = @now, UpdatedAt = @now
+                WHERE SessionId = @sid AND LogicalNodeId = @ln;
+                """;
+            cmd.Parameters.AddWithValue("@path", tempZipPath);
+            cmd.Parameters.AddWithValue("@chunks", totalChunks);
+            cmd.Parameters.AddWithValue("@bytes", totalBytes);
+            cmd.Parameters.AddWithValue("@now", DateTimeOffset.UtcNow.ToString("O"));
+            cmd.Parameters.AddWithValue("@sid", sessionId);
+            cmd.Parameters.AddWithValue("@ln", logicalNodeId);
+            await cmd.ExecuteNonQueryAsync(ct);
+        }
+        finally { _lock.Release(); }
+    }
+
+    public async Task SetNextChunkIndexAsync(
+        string sessionId, int logicalNodeId, int nextIndex, CancellationToken ct = default)
+    {
+        await _lock.WaitAsync(ct);
+        try
+        {
+            using var cmd = _db.CreateCommand();
+            cmd.CommandText = """
+                UPDATE RecordingUploadJob SET NextChunkIndex = @idx, UpdatedAt = @now
+                WHERE SessionId = @sid AND LogicalNodeId = @ln;
+                """;
+            cmd.Parameters.AddWithValue("@idx", nextIndex);
+            cmd.Parameters.AddWithValue("@now", DateTimeOffset.UtcNow.ToString("O"));
+            cmd.Parameters.AddWithValue("@sid", sessionId);
+            cmd.Parameters.AddWithValue("@ln", logicalNodeId);
+            await cmd.ExecuteNonQueryAsync(ct);
+        }
+        finally { _lock.Release(); }
+    }
+
+    public async Task IncrementJobFailureAsync(
+        string sessionId, int logicalNodeId, CancellationToken ct = default)
+    {
+        await _lock.WaitAsync(ct);
+        try
+        {
+            using var cmd = _db.CreateCommand();
+            cmd.CommandText = """
+                UPDATE RecordingUploadJob SET FailureCount = FailureCount + 1, UpdatedAt = @now
+                WHERE SessionId = @sid AND LogicalNodeId = @ln;
+                """;
+            cmd.Parameters.AddWithValue("@now", DateTimeOffset.UtcNow.ToString("O"));
+            cmd.Parameters.AddWithValue("@sid", sessionId);
+            cmd.Parameters.AddWithValue("@ln", logicalNodeId);
+            await cmd.ExecuteNonQueryAsync(ct);
+        }
+        finally { _lock.Release(); }
+    }
+
+    public async Task<IReadOnlyList<RecordingUploadJobRow>> GetAllRecordingJobsInStateAsync(
+        string state, CancellationToken ct = default)
+    {
+        await _lock.WaitAsync(ct);
+        try
+        {
+            using var cmd = _db.CreateCommand();
+            cmd.CommandText = """
+                SELECT SessionId, LogicalNodeId, IntentId, State, TempZipPath, SourceFilesJson,
+                       TotalChunks, TotalBytes, NextChunkIndex, FailureCount, StartedAt, UpdatedAt
+                FROM RecordingUploadJob WHERE State = @state;
+                """;
+            cmd.Parameters.AddWithValue("@state", state);
+            using var reader = await cmd.ExecuteReaderAsync(ct);
+            var rows = new List<RecordingUploadJobRow>();
+            while (await reader.ReadAsync(ct))
+                rows.Add(ReadUploadJobRow(reader));
+            return rows;
+        }
+        finally { _lock.Release(); }
+    }
+
+    public async Task<IReadOnlyList<SyncSystem.Contracts.RecordingProgress>> GetActiveRecordingProgressAsync(
+        CancellationToken ct = default)
+    {
+        await _lock.WaitAsync(ct);
+        try
+        {
+            using var cmd = _db.CreateCommand();
+            cmd.CommandText = """
+                SELECT SessionId, LogicalNodeId, NextChunkIndex, COALESCE(TotalBytes, 0)
+                FROM RecordingUploadJob WHERE State IN ('Pending', 'Uploading');
+                """;
+            using var reader = await cmd.ExecuteReaderAsync(ct);
+            var result = new List<SyncSystem.Contracts.RecordingProgress>();
+            while (await reader.ReadAsync(ct))
+            {
+                result.Add(new SyncSystem.Contracts.RecordingProgress(
+                    Guid.Parse(reader.GetString(0)),
+                    reader.GetInt32(1),
+                    reader.GetInt32(2),
+                    reader.GetInt64(3)));
+            }
+            return result;
+        }
+        finally { _lock.Release(); }
+    }
+
+    private static RecordingUploadJobRow ReadUploadJobRow(System.Data.Common.DbDataReader reader)
+        => new RecordingUploadJobRow
+        {
+            SessionId      = reader.GetString(0),
+            LogicalNodeId  = reader.GetInt32(1),
+            IntentId       = reader.GetString(2),
+            State          = reader.GetString(3),
+            TempZipPath    = reader.IsDBNull(4) ? null : reader.GetString(4),
+            SourceFilesJson = reader.GetString(5),
+            TotalChunks    = reader.IsDBNull(6) ? null : (int?)reader.GetInt32(6),
+            TotalBytes     = reader.IsDBNull(7) ? null : (long?)reader.GetInt64(7),
+            NextChunkIndex = reader.GetInt32(8),
+            FailureCount   = reader.GetInt32(9),
+            StartedAt      = reader.IsDBNull(10) ? null : (DateTimeOffset?)DateTimeOffset.Parse(reader.GetString(10)),
+            UpdatedAt      = DateTimeOffset.Parse(reader.GetString(11)),
+        };
+
+    // ── ExtractedRecording ──────────────────────────────────────────────────────────────────────
+
+    public async Task<ExtractedRecordingRow> GetOrCreateExtractedRecordingAsync(
+        string sessionId, int logicalNodeId, string localPath, long sizeBytes,
+        CancellationToken ct = default)
+    {
+        await _lock.WaitAsync(ct);
+        try
+        {
+            var now = DateTimeOffset.UtcNow.ToString("O");
+            using var cmd = _db.CreateCommand();
+            cmd.CommandText = """
+                INSERT INTO ExtractedRecording
+                  (SessionId, LogicalNodeId, LocalPath, ExtractedAt, LastAccessedAt, SizeBytes, ActiveReads)
+                VALUES (@sid, @ln, @path, @now, @now, @size, 0)
+                ON CONFLICT(SessionId, LogicalNodeId) DO UPDATE SET
+                  LastAccessedAt = @now;
+                SELECT SessionId, LogicalNodeId, LocalPath, ExtractedAt, LastAccessedAt, SizeBytes, ActiveReads
+                FROM ExtractedRecording WHERE SessionId = @sid AND LogicalNodeId = @ln;
+                """;
+            cmd.Parameters.AddWithValue("@sid", sessionId);
+            cmd.Parameters.AddWithValue("@ln", logicalNodeId);
+            cmd.Parameters.AddWithValue("@path", localPath);
+            cmd.Parameters.AddWithValue("@now", now);
+            cmd.Parameters.AddWithValue("@size", sizeBytes);
+            using var reader = await cmd.ExecuteReaderAsync(ct);
+            if (!await reader.ReadAsync(ct)) throw new InvalidOperationException("ExtractedRecording not found");
+            return ReadExtractedRecordingRow(reader);
+        }
+        finally { _lock.Release(); }
+    }
+
+    public async Task<ExtractedRecordingRow?> GetExtractedRecordingAsync(
+        string sessionId, int logicalNodeId, CancellationToken ct = default)
+    {
+        await _lock.WaitAsync(ct);
+        try
+        {
+            using var cmd = _db.CreateCommand();
+            cmd.CommandText = """
+                SELECT SessionId, LogicalNodeId, LocalPath, ExtractedAt, LastAccessedAt, SizeBytes, ActiveReads
+                FROM ExtractedRecording WHERE SessionId = @sid AND LogicalNodeId = @ln;
+                """;
+            cmd.Parameters.AddWithValue("@sid", sessionId);
+            cmd.Parameters.AddWithValue("@ln", logicalNodeId);
+            using var reader = await cmd.ExecuteReaderAsync(ct);
+            if (!await reader.ReadAsync(ct)) return null;
+            return ReadExtractedRecordingRow(reader);
+        }
+        finally { _lock.Release(); }
+    }
+
+    public async Task<IReadOnlyList<ExtractedRecordingRow>> GetAllExtractedRecordingsAsync(
+        CancellationToken ct = default)
+    {
+        await _lock.WaitAsync(ct);
+        try
+        {
+            using var cmd = _db.CreateCommand();
+            cmd.CommandText = """
+                SELECT SessionId, LogicalNodeId, LocalPath, ExtractedAt, LastAccessedAt, SizeBytes, ActiveReads
+                FROM ExtractedRecording ORDER BY LastAccessedAt ASC;
+                """;
+            using var reader = await cmd.ExecuteReaderAsync(ct);
+            var rows = new List<ExtractedRecordingRow>();
+            while (await reader.ReadAsync(ct))
+                rows.Add(ReadExtractedRecordingRow(reader));
+            return rows;
+        }
+        finally { _lock.Release(); }
+    }
+
+    public async Task DeleteExtractedRecordingAsync(
+        string sessionId, int logicalNodeId, CancellationToken ct = default)
+    {
+        await _lock.WaitAsync(ct);
+        try
+        {
+            using var cmd = _db.CreateCommand();
+            cmd.CommandText = "DELETE FROM ExtractedRecording WHERE SessionId = @sid AND LogicalNodeId = @ln;";
+            cmd.Parameters.AddWithValue("@sid", sessionId);
+            cmd.Parameters.AddWithValue("@ln", logicalNodeId);
+            await cmd.ExecuteNonQueryAsync(ct);
+        }
+        finally { _lock.Release(); }
+    }
+
+    public async Task ModifyActiveReadsAsync(
+        string sessionId, int logicalNodeId, int delta, CancellationToken ct = default)
+    {
+        await _lock.WaitAsync(ct);
+        try
+        {
+            using var cmd = _db.CreateCommand();
+            cmd.CommandText = """
+                UPDATE ExtractedRecording SET ActiveReads = MAX(0, ActiveReads + @delta)
+                WHERE SessionId = @sid AND LogicalNodeId = @ln;
+                """;
+            cmd.Parameters.AddWithValue("@delta", delta);
+            cmd.Parameters.AddWithValue("@sid", sessionId);
+            cmd.Parameters.AddWithValue("@ln", logicalNodeId);
+            await cmd.ExecuteNonQueryAsync(ct);
+        }
+        finally { _lock.Release(); }
+    }
+
+    public async Task TouchExtractedRecordingAsync(
+        string sessionId, int logicalNodeId, CancellationToken ct = default)
+    {
+        await _lock.WaitAsync(ct);
+        try
+        {
+            using var cmd = _db.CreateCommand();
+            cmd.CommandText = """
+                UPDATE ExtractedRecording SET LastAccessedAt = @now
+                WHERE SessionId = @sid AND LogicalNodeId = @ln;
+                """;
+            cmd.Parameters.AddWithValue("@now", DateTimeOffset.UtcNow.ToString("O"));
+            cmd.Parameters.AddWithValue("@sid", sessionId);
+            cmd.Parameters.AddWithValue("@ln", logicalNodeId);
+            await cmd.ExecuteNonQueryAsync(ct);
+        }
+        finally { _lock.Release(); }
+    }
+
+    private static ExtractedRecordingRow ReadExtractedRecordingRow(System.Data.Common.DbDataReader reader)
+        => new ExtractedRecordingRow
+        {
+            SessionId     = reader.GetString(0),
+            LogicalNodeId = reader.GetInt32(1),
+            LocalPath     = reader.GetString(2),
+            ExtractedAt   = DateTimeOffset.Parse(reader.GetString(3)),
+            LastAccessedAt = DateTimeOffset.Parse(reader.GetString(4)),
+            SizeBytes     = reader.GetInt64(5),
+            ActiveReads   = reader.GetInt32(6),
+        };
 }
 
 // ── Row models ─────────────────────────────────────────────────────────────────────────────────
@@ -660,4 +1027,31 @@ public sealed class PendingActivateRow
     public string Version   { get; set; } = "";
     public string CommandId { get; set; } = "";
     public DateTimeOffset EnteredAt { get; set; } = DateTimeOffset.UtcNow;
+}
+
+public sealed class RecordingUploadJobRow
+{
+    public string SessionId      { get; set; } = "";
+    public int LogicalNodeId     { get; set; }
+    public string IntentId       { get; set; } = "";
+    public string State          { get; set; } = "Pending";
+    public string? TempZipPath   { get; set; }
+    public string SourceFilesJson { get; set; } = "[]";
+    public int? TotalChunks      { get; set; }
+    public long? TotalBytes      { get; set; }
+    public int NextChunkIndex    { get; set; }
+    public int FailureCount      { get; set; }
+    public DateTimeOffset? StartedAt { get; set; }
+    public DateTimeOffset UpdatedAt  { get; set; } = DateTimeOffset.UtcNow;
+}
+
+public sealed class ExtractedRecordingRow
+{
+    public string SessionId      { get; set; } = "";
+    public int LogicalNodeId     { get; set; }
+    public string LocalPath      { get; set; } = "";
+    public DateTimeOffset ExtractedAt    { get; set; } = DateTimeOffset.UtcNow;
+    public DateTimeOffset LastAccessedAt { get; set; } = DateTimeOffset.UtcNow;
+    public long SizeBytes        { get; set; }
+    public int ActiveReads       { get; set; }
 }

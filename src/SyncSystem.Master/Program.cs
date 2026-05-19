@@ -74,6 +74,11 @@ try
     builder.Services.AddSingleton<ISafeWindowCoordinator, SafeWindowCoordinator>();
     builder.Services.AddHostedService<StaleAwaitingWindowChecker>();
 
+    // Phase 8: recording session services
+    builder.Services.AddSingleton<ISessionRepository, SessionRepository>();
+    builder.Services.AddSingleton<ISessionService, SessionService>();
+    builder.Services.AddHostedService<RecordingStartupCleaner>();
+
 #if TESTING_ENABLED
     builder.Services.AddSingleton<NetworkFailureStore>();
 #endif
@@ -128,6 +133,8 @@ try
     app.MapVerifyEndpoints();
     app.MapRelayStatusEndpoints();
     app.MapSafeWindowEndpoints();
+    app.MapRecordingContentEndpoints();
+    app.MapRecordingsEndpoints();
 
 #if TESTING_ENABLED
     app.MapTestEndpoints();

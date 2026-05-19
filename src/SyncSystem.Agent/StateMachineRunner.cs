@@ -19,6 +19,7 @@ public sealed class StateMachineRunner : BackgroundService
     private readonly TimeProvider _time;
     private readonly ILogger<StateMachineRunner> _log;
     private readonly ICacheCoordinator? _relayCache;
+    private readonly RecordingCommandHandler? _recordingHandler;
 
     public ChannelWriter<Command> CommandWriter => _channel.Writer;
 
@@ -35,9 +36,11 @@ public sealed class StateMachineRunner : BackgroundService
         IConfiguration config,
         TimeProvider time,
         ILogger<StateMachineRunner> log,
-        ICacheCoordinator? relayCache = null)
+        ICacheCoordinator? relayCache = null,
+        RecordingCommandHandler? recordingHandler = null)
     {
-        _hub           = hub;
+        _hub              = hub;
+        _recordingHandler = recordingHandler;
         _db            = db;
         _transfer      = transfer;
         _chunkedEngine = chunkedEngine;
@@ -79,6 +82,21 @@ public sealed class StateMachineRunner : BackgroundService
                         break;
                     case "CacheWarm":
                         await HandleCacheWarmAsync(cmd, stoppingToken);
+                        break;
+                    case "UploadRecording":
+                        if (_recordingHandler is not null)
+                            await _recordingHandler.HandleUploadRecordingAsync(cmd, stoppingToken);
+                        else _log.LogWarning("RecordingCommandHandler not registered");
+                        break;
+                    case "DownloadRecording":
+                        if (_recordingHandler is not null)
+                            await _recordingHandler.HandleDownloadRecordingAsync(cmd, stoppingToken);
+                        else _log.LogWarning("RecordingCommandHandler not registered");
+                        break;
+                    case "EvictSession":
+                        if (_recordingHandler is not null)
+                            await _recordingHandler.HandleEvictSessionAsync(cmd, stoppingToken);
+                        else _log.LogWarning("RecordingCommandHandler not registered");
                         break;
                     default:
                         _log.LogWarning("Unknown command action: {Action}", cmd.Action);

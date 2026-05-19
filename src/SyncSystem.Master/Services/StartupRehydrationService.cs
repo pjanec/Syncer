@@ -11,6 +11,7 @@ public sealed class StartupRehydrationService : IHostedService
     private readonly IIntentRepository _intentRepo;
     private readonly IOperatorMessageQueue _messages;
     private readonly IFleetState _fleet;
+    private readonly ISessionRepository _sessionRepo;
     private readonly IConfiguration _config;
     private readonly ILogger<StartupRehydrationService> _log;
 
@@ -21,6 +22,7 @@ public sealed class StartupRehydrationService : IHostedService
         IIntentRepository intentRepo,
         IOperatorMessageQueue messages,
         IFleetState fleet,
+        ISessionRepository sessionRepo,
         IConfiguration config,
         ILogger<StartupRehydrationService> log)
     {
@@ -30,6 +32,7 @@ public sealed class StartupRehydrationService : IHostedService
         _intentRepo = intentRepo;
         _messages = messages;
         _fleet = fleet;
+        _sessionRepo = sessionRepo;
         _config = config;
         _log = log;
     }
@@ -58,9 +61,9 @@ public sealed class StartupRehydrationService : IHostedService
                 return;
             }
 
-            if (doc.SchemaVersion != 1 && doc.SchemaVersion != 2)
+            if (doc.SchemaVersion < 1 || doc.SchemaVersion > 3)
             {
-                _log.LogCritical("Unknown snapshot schema version {V}. Expected 1 or 2. Exiting.", doc.SchemaVersion);
+                _log.LogCritical("Unknown snapshot schema version {V}. Expected 1-3. Exiting.", doc.SchemaVersion);
                 Environment.Exit(1);
                 return;
             }
@@ -129,14 +132,34 @@ public sealed class StartupRehydrationService : IHostedService
                 }, cancellationToken);
             }
 
-            // Phase 3: Hydrate memberships (v1 → treat as empty, v2 → hydrate)
+            // Phase 3: Hydrate memberships (v1 → treat as empty, v2+ → hydrate)
             if (doc.SchemaVersion >= 2)
             {
                 foreach (var ms in doc.Membership)
                 {
                     _fleet.HydrateGroup(ms.AgentId, ms.GroupId);
                 }
-                _log.LogInformation("Hydrated {Count} group memberships from snapshot v2", doc.Membership.Count);
+                _log.LogInformation("Hydrated {Count} group memberships from snapshot v{V}", doc.Membership.Count, doc.SchemaVersion);
+            }
+
+            // Phase 8: Hydrate sessions (v3+)
+            if (doc.SchemaVersion >= 3)
+            {
+                var sessions = doc.Sessions.Select(s => new RecordingSession
+                {
+                    SessionId = s.SessionId,
+                    Status = Enum.TryParse<SessionStatus>(s.Status, out var st) ? st : SessionStatus.Pending,
+                    CreatedAt = s.CreatedAt,
+                    UpdatedAt = s.UpdatedAt,
+                    UploadIntents = s.UploadIntents.Select(u => new UploadIntentRecord
+                    {
+                        LogicalNodeId = u.LogicalNodeId,
+                        IntentId = u.IntentId,
+                        State = u.State,
+                    }).ToList(),
+                }).ToList();
+                _sessionRepo.Preload(sessions);
+                _log.LogInformation("Hydrated {Count} recording sessions from snapshot v3", sessions.Count);
             }
 
             _log.LogInformation("Rehydrated state from snapshot at {Path} (schema v{V}, {BundleCount} bundles, {IntentCount} intents)",

@@ -173,7 +173,18 @@ public sealed record ComponentHealth(
 public sealed record RegisterRequest(
     string AgentId,
     IReadOnlyList<string> Capabilities,
-    IReadOnlyList<InstalledVersionInfo> CurrentVersions);
+    IReadOnlyList<InstalledVersionInfo> CurrentVersions,
+    IReadOnlyList<RecordingProgress>? ActiveRecordingUploads = null);
+
+// ── Phase 8: Recordings ────────────────────────────────────────────────────────────────────────
+
+public sealed record DeclaredFileMeta(string RelativePath, long Size);
+
+public sealed record RecordingProgress(
+    Guid SessionId,
+    int LogicalNodeId,
+    int NextChunkIndex,
+    long TotalBytesSoFar);
 
 public sealed record InstalledVersionInfo(
     string BundleId,
@@ -192,7 +203,10 @@ public sealed record Command(
     string CommandId,
     string Action,
     string? BundleId,
-    string? Version);
+    string? Version,
+    string? SessionId = null,
+    int? LogicalNodeId = null,
+    IReadOnlyList<DeclaredFileMeta>? Files = null);
 
 public sealed record SignalSafeWindowMessage(
     string BundleId,

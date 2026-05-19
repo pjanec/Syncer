@@ -130,5 +130,41 @@ public sealed class TestAgentClient : IDisposable
             Chunks:       entries);
     }
 
+    // ── Phase 8: recording test endpoints ───────────────────────────────────────────────────────
+
+    private static readonly JsonSerializerOptions _jsonOpts =
+        new() { PropertyNameCaseInsensitive = true };
+
+    public async Task<RecordingJobDto?> GetRecordingJobStateAsync(
+        string sessionId, int logicalNodeId, CancellationToken ct = default)
+    {
+        var r = await _http.GetAsync(
+            $"/api/test/recording/job?sessionId={Uri.EscapeDataString(sessionId)}&logicalNodeId={logicalNodeId}", ct);
+        if (r.StatusCode == System.Net.HttpStatusCode.NotFound) return null;
+        r.EnsureSuccessStatusCode();
+        return await r.Content.ReadFromJsonAsync<RecordingJobDto>(_jsonOpts, ct);
+    }
+
+    public async Task<List<ExtractedRecordingDto>> GetExtractedRecordingsAsync(CancellationToken ct = default)
+    {
+        var r = await _http.GetAsync("/api/test/recording/extracted", ct);
+        r.EnsureSuccessStatusCode();
+        return (await r.Content.ReadFromJsonAsync<List<ExtractedRecordingDto>>(_jsonOpts, ct)) ?? new();
+    }
+
+    public async Task ModifyActiveReadsAsync(string sessionId, int logicalNodeId, int delta, CancellationToken ct = default)
+    {
+        var r = await _http.PostAsync(
+            $"/api/test/recording/activeReads?sessionId={Uri.EscapeDataString(sessionId)}&logicalNodeId={logicalNodeId}&delta={delta}",
+            new StringContent(""), ct);
+        r.EnsureSuccessStatusCode();
+    }
+
+    public async Task TriggerGcAsync(CancellationToken ct = default)
+    {
+        var r = await _http.PostAsync("/api/test/recording/gc", new StringContent(""), ct);
+        r.EnsureSuccessStatusCode();
+    }
+
     public void Dispose() => _http.Dispose();
 }

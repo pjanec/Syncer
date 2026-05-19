@@ -1,4 +1,5 @@
 #if TESTING_ENABLED
+using Microsoft.Extensions.DependencyInjection;
 using SyncSystem.Contracts;
 using SyncSystem.Agent;
 
@@ -21,6 +22,32 @@ public static class TestEndpoints
         app.MapGet("/api/test/state/agent/slice", GetAgentSlice);
 
         app.MapGet("/api/test/bundles/{bundleId}/state", GetBundleState);
+
+        // Phase 8: recording test endpoints
+        app.MapGet("/api/test/recording/job", async (string sessionId, int logicalNodeId, AgentDb db, CancellationToken ct) =>
+        {
+            var job = await db.GetRecordingJobAsync(sessionId, logicalNodeId, ct);
+            return job is null ? Results.NotFound() : Results.Ok(job);
+        });
+
+        app.MapGet("/api/test/recording/extracted", async (AgentDb db, CancellationToken ct) =>
+            Results.Ok(await db.GetAllExtractedRecordingsAsync(ct)));
+
+        app.MapPost("/api/test/recording/activeReads", async (string sessionId, int logicalNodeId, int delta, AgentDb db, CancellationToken ct) =>
+        {
+            await db.ModifyActiveReadsAsync(sessionId, logicalNodeId, delta, ct);
+            return Results.Ok();
+        });
+
+        // Phase 8: trigger GC immediately for testing
+        app.MapPost("/api/test/recording/gc", async (HttpContext ctx, CancellationToken ct) =>
+        {
+            var gc = ctx.RequestServices.GetServices<IHostedService>()
+                .OfType<RecordingGarbageCollector>().FirstOrDefault();
+            if (gc is null) return Results.Problem("GC service not found");
+            await gc.RunGcAsync(ct);
+            return Results.Ok();
+        });
     }
 
     private static async Task<IResult> GetAgentState(AgentDb db, AgentSliceManager sliceManager, IChunkStateRepository chunkRepo, IConfiguration config, CancellationToken ct)

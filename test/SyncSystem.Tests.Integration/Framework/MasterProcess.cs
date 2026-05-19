@@ -45,6 +45,8 @@ public sealed class MasterProcess : IAsyncDisposable
             ["Testing__Enabled"]          = "true",
             ["ASPNETCORE_URLS"]           = $"http://127.0.0.1:{httpPort}",
             ["MasterBaseUrl"]             = $"http://127.0.0.1:{httpPort}",
+            // Phase 8: recording NAS root (same as main NAS root for tests)
+            ["Recordings__NasRoot"]       = nasRoot,
         };
 
         if (!string.IsNullOrEmpty(siteConfigPath))
