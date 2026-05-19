@@ -55,6 +55,14 @@ public sealed class SyncAgentWorker : BackgroundService
             await _stateMachine.SignalSafeWindowAsync(msg.BundleId, msg.WindowOpen, stoppingToken);
         };
 
+        // Phase 10: fleet sync mode
+        _hub.OnSetFleetSyncMode += async msg =>
+        {
+            _log.LogInformation("FleetSyncMode: enabled={Enabled} scheduledOffAt={OffAt}", msg.Enabled, msg.ScheduledOffAt);
+            await _sliceManager.ApplyFleetSyncModeAsync(msg, stoppingToken);
+            await Task.CompletedTask;
+        };
+
         // Build registration request once
         var agentId = _config["AgentId"] ?? "unknown";
         var capabilities = _config.GetSection("Capabilities").Get<List<string>>() ?? new List<string>();

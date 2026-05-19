@@ -76,6 +76,14 @@ public static class SiteConfigBuilder
             operational = new
             {
                 agentRetention = new { keepVersionCount = 3 },
+                fleetSync = string.IsNullOrEmpty(topo.FleetSyncWindow) ? null : new
+                {
+                    window = topo.FleetSyncWindow,
+                    pollIntervalSeconds = topo.FleetSyncPollIntervalSeconds,
+                    maxConcurrentPerSegment = topo.MaxConcurrentPerSegment,
+                    warmRelaysBeforeDispatch = topo.WarmRelaysBeforeDispatch,
+                    stopAtWindowEnd = false,
+                },
             },
         };
 

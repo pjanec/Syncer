@@ -29,9 +29,9 @@ public sealed class CacheOptions
     public int    MaxFillRetries      { get; init; } = 3;
     public int    TrashRetentionHours { get; init; } = 24;
     /// <summary>Phase 5 name for test-only upstream read delay.</summary>
-    public int    UpstreamReadDelayMs { get; init; } = 0;
+    public int    UpstreamReadDelayMs { get; set; } = 0;
     /// <summary>Phase 4 legacy alias for <see cref="UpstreamReadDelayMs"/>.</summary>
-    public int    NasReadDelayMs      { get; init; } = 0;
+    public int    NasReadDelayMs      { get; set; } = 0;
     // Phase 5 GC
     /// <summary>Maximum cache size in GB. 0 = unlimited.</summary>
     public double MaxCacheGB           { get; init; } = 0;

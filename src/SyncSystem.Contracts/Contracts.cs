@@ -105,7 +105,8 @@ public sealed record MasterStateDump(
     FleetSnapshot Fleet,
     IReadOnlyList<IntentDetail> Intents,
     IReadOnlyList<BundleSummary> Bundles,
-    IReadOnlyList<OperatorMessageSummary> Messages);
+    IReadOnlyList<OperatorMessageSummary> Messages,
+    DateTimeOffset CurrentTime = default);
 
 public sealed record AgentStateDump(
     string AgentId,
@@ -318,6 +319,18 @@ public sealed record SiteConfigOperational
     public int DiskWatermarkPercent { get; init; } = 10;
     public int SessionQueueDepth { get; init; } = 5;
     public AgentRetentionConfig AgentRetention { get; init; } = new();
+    // Phase 10: fleet sync scheduler config
+    public SiteConfigFleetSync FleetSync { get; init; } = new();
+}
+
+// Phase 10: fleet sync scheduler configuration
+public sealed record SiteConfigFleetSync
+{
+    public string Window { get; init; } = "";
+    public int PollIntervalSeconds { get; init; } = 60;
+    public int MaxConcurrentPerSegment { get; init; } = 5;
+    public bool WarmRelaysBeforeDispatch { get; init; } = true;
+    public bool StopAtWindowEnd { get; init; } = false;
 }
 
 public sealed record AgentRetentionConfig
@@ -353,6 +366,9 @@ public sealed record AgentSlice
     public List<EnsuredBundleHint> EnsuredBundles { get; init; } = new();
     public Dictionary<string, string> AppSettings { get; init; } = new();
     public string ConfigVersion { get; init; } = "";
+    // Phase 10: fleet sync mode broadcast from master
+    public bool FleetSyncMode { get; init; } = false;
+    public DateTimeOffset? FleetSyncOffAt { get; init; }
 
     public static AgentSlice Empty(string agentId = "", string configVersion = "") =>
         new() { AgentId = agentId, ConfigVersion = configVersion };
@@ -388,3 +404,21 @@ public sealed record GroupsResponse(IReadOnlyList<GroupEntry> Groups);
 public sealed record GroupEntry(string GroupId, IReadOnlyList<GroupMemberEntry> MemberAgents);
 
 public sealed record GroupMemberEntry(string AgentId, IReadOnlyList<int> LogicalNodeIds);
+
+// ── Phase 10: Fleet Sync Mode ──────────────────────────────────────────────────────────────────
+
+/// <summary>SignalR message broadcast to all agents when fleet sync mode changes.</summary>
+public sealed record SetFleetSyncModeMessage(
+    bool Enabled,
+    DateTimeOffset? ScheduledOffAt);
+
+/// <summary>Source of a fleet sync enable event.</summary>
+public enum FleetSyncEnableSource { None, Scheduled, Operator }
+
+/// <summary>Current fleet sync mode state (returned by IFleetSyncModeService and endpoints).</summary>
+public sealed record FleetSyncState(
+    bool Enabled,
+    DateTimeOffset? EnabledAt,
+    DateTimeOffset? ScheduledOffAt,
+    FleetSyncEnableSource Source);
+

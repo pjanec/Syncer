@@ -30,12 +30,31 @@
         .badge-deleted   { background: #e2e3e5; color: #383d41; }
         .badge-active    { background: #fff3cd; color: #856404; }
         #config-banner { display: none; background: #fff3cd; border: 1px solid #ffc107; border-radius: 6px; padding: 10px 16px; margin-bottom: 12px; font-size: 13px; }
+        /* Phase 10: fleet sync */
+        #fleet-sync-panel { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+        #fleet-sync-state { font-size: 14px; }
+        .fsm-enabled  { color: #155724; font-weight: 700; }
+        .fsm-disabled { color: #6c757d; }
+        .btn { padding: 6px 14px; border: none; border-radius: 4px; cursor: pointer; font-size: 13px; font-weight: 600; }
+        .btn-enable  { background: #28a745; color: white; }
+        .btn-disable { background: #dc3545; color: white; }
+        .btn:disabled { opacity: 0.5; cursor: default; }
     </style>
 </head>
 <body>
     <h1>SyncSystem Master</h1>
     <div id="config-banner"></div>
     <div id="status">Loading...</div>
+
+    <div class="card">
+        <h2>Fleet Sync Mode</h2>
+        <div id="fleet-sync-panel">
+            <div id="fleet-sync-state" class="fsm-disabled">Loading…</div>
+            <button class="btn btn-enable"  id="fsm-enable-btn"  onclick="enableFleetSync()">Enable</button>
+            <button class="btn btn-disable" id="fsm-disable-btn" onclick="disableFleetSync()" disabled>Disable</button>
+        </div>
+        <div id="fleet-sync-error" style="color:#721c24;font-size:13px;margin-top:6px;"></div>
+    </div>
 
     <div class="card">
         <h2>Fleet Status</h2>
@@ -64,5 +83,44 @@
     </div>
 
     <script src="app.js"></script>
+    <script>
+        // Phase 10: Fleet Sync Mode controls
+        async function refreshFleetSyncState() {
+            try {
+                const r = await fetch('/api/fleet-sync-mode');
+                if (!r.ok) return;
+                const s = await r.json();
+                const el = document.getElementById('fleet-sync-state');
+                const enableBtn  = document.getElementById('fsm-enable-btn');
+                const disableBtn = document.getElementById('fsm-disable-btn');
+                if (s.enabled) {
+                    el.className = 'fsm-enabled';
+                    el.textContent = `ENABLED (source: ${s.source}${s.scheduledOffAt ? ', off at: ' + new Date(s.scheduledOffAt).toLocaleTimeString() : ''})`;
+                    enableBtn.disabled  = true;
+                    disableBtn.disabled = false;
+                } else {
+                    el.className = 'fsm-disabled';
+                    el.textContent = 'DISABLED';
+                    enableBtn.disabled  = false;
+                    disableBtn.disabled = true;
+                }
+            } catch (e) { /* ignore */ }
+        }
+        async function enableFleetSync() {
+            document.getElementById('fleet-sync-error').textContent = '';
+            const r = await fetch('/api/fleet-sync-mode', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ enabled: true }) });
+            if (r.status === 409) {
+                const e = await r.json();
+                document.getElementById('fleet-sync-error').textContent = e.error + (e.activeGroups ? ' — groups: ' + e.activeGroups.join(', ') : '');
+            }
+            refreshFleetSyncState();
+        }
+        async function disableFleetSync() {
+            await fetch('/api/fleet-sync-mode', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ enabled: false }) });
+            refreshFleetSyncState();
+        }
+        setInterval(refreshFleetSyncState, 5000);
+        refreshFleetSyncState();
+    </script>
 </body>
 </html>

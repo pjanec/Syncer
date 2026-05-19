@@ -35,6 +35,16 @@ public static class TestEndpoints
         app.MapDelete("/api/test/inject/network-failure", ClearNetworkFailures);
         app.MapGet("/api/test/inject/network-failure",    ListNetworkFailures);
         app.MapPost("/api/test/inject/network-recovery/{ruleId}", RemoveNetworkFailureRule);
+
+        // Phase 10: time control
+        app.MapPost("/api/test/time/set", SetTestTime);
+        app.MapGet("/api/test/time", GetTestTime);
+
+        // Phase 10: test knob
+        app.MapPost("/api/test/knob", SetTestKnob);
+
+        // Phase 10: fleet sync test state
+        app.MapGet("/api/test/state/fleet-sync", GetFleetSyncTestState);
     }
 
     private static async Task<IResult> GetMasterState(
@@ -57,7 +67,8 @@ public static class TestEndpoints
                 i.CreatedAt, i.UpdatedAt,
                 i.History.Select(h => new Contracts.HistoryEntry(h.At, h.State, h.Detail)).ToList())).ToList(),
             bundles.Select(b => new BundleSummary(b.BundleId, b.DataCategory, b.ActivationMode, b.RetentionCount)).ToList(),
-            msgs.Select(m => new OperatorMessageSummary(m.MessageId, m.Severity, m.Title, m.Detail, m.CreatedAt)).ToList()
+            msgs.Select(m => new OperatorMessageSummary(m.MessageId, m.Severity, m.Title, m.Detail, m.CreatedAt)).ToList(),
+            now
         );
         return Results.Ok(dump);
     }
@@ -235,5 +246,52 @@ public static class TestEndpoints
         int?   Status              = null,
         int?   MatchCount          = null,
         string? RangeHeaderPattern = null);
+
+    // ── Phase 10: Time control ───────────────────────────────────────────────
+
+    private static IResult SetTestTime(TimeSetRequest req, TimeProvider timeProvider)
+    {
+        if (timeProvider is not TestTimeProvider ttp)
+            return Results.BadRequest(new { error = "TimeProvider is not a TestTimeProvider" });
+        var advancing = req.Drift?.Equals("Advancing", StringComparison.OrdinalIgnoreCase) == true;
+        ttp.Set(req.Time, advancing);
+        return Results.Ok(new { time = ttp.GetUtcNow(), drift = advancing ? "Advancing" : "Frozen" });
+    }
+
+    private static IResult GetTestTime(TimeProvider timeProvider)
+    {
+        var isTest = timeProvider is TestTimeProvider;
+        return Results.Ok(new
+        {
+            time = timeProvider.GetUtcNow(),
+            isTestTimeProvider = isTest,
+            drift = (timeProvider is TestTimeProvider ttp2) ? "controlled" : "real",
+        });
+    }
+
+    private static IResult SetTestKnob(TestKnobRequest req, CacheOptions cacheOpts)
+    {
+        if (req.Key == "Cache.NasReadDelayMs" && int.TryParse(req.Value, out var ms))
+        {
+            cacheOpts.NasReadDelayMs = ms;
+            return Results.Ok(new { key = req.Key, value = req.Value });
+        }
+        return Results.BadRequest(new { error = $"Unknown knob: {req.Key}" });
+    }
+
+    private static IResult GetFleetSyncTestState(IFleetSyncModeService fsm)
+    {
+        var s = fsm.Current;
+        return Results.Ok(new
+        {
+            enabled = s.Enabled,
+            enabledAt = s.EnabledAt,
+            scheduledOffAt = s.ScheduledOffAt,
+            source = s.Source.ToString(),
+        });
+    }
+
+    private sealed record TimeSetRequest(DateTimeOffset Time, string? Drift);
+    private sealed record TestKnobRequest(string Key, string Value);
 }
 #endif

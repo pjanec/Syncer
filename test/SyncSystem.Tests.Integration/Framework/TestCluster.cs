@@ -278,4 +278,27 @@ public sealed class TestCluster : IAsyncDisposable
     }
 
     private static int AllocatePort() => System.Threading.Interlocked.Add(ref _nextPort, 1);
+
+    // ── Phase 10: time control helpers ──────────────────────────────────────
+
+    /// <summary>Sets time on master (and all agents if propagate=true).</summary>
+    public async Task SetTimeAsync(DateTimeOffset time, TimeDriftMode drift = TimeDriftMode.Frozen, bool propagate = true, CancellationToken ct = default)
+    {
+        var driftStr = drift == TimeDriftMode.Advancing ? "Advancing" : "Frozen";
+        await MasterClient.SetTimeAsync(time, driftStr, ct);
+        if (propagate)
+        {
+            foreach (var ac in _agentClients.Values)
+                await ac.SetTimeAsync(time, driftStr, ct);
+        }
+    }
+
+    public Task<DateTimeOffset?> GetMasterTimeAsync(CancellationToken ct = default)
+        => MasterClient.GetTimeAsync(ct);
+
+    public async Task AdvanceTimeAsync(TimeSpan delta, CancellationToken ct = default)
+    {
+        var now = await MasterClient.GetTimeAsync(ct) ?? DateTimeOffset.UtcNow;
+        await SetTimeAsync(now + delta, TimeDriftMode.Frozen, propagate: true, ct);
+    }
 }

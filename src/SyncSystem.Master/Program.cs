@@ -45,7 +45,21 @@ try
     StartupValidator.ValidateConfiguration(builder.Configuration);
 
     // ── Services ────────────────────────────────────────────────────────────────────────────────
+#if TESTING_ENABLED
+    var testingEnabled = builder.Configuration.GetValue<bool>("Testing:Enabled");
+    if (testingEnabled)
+    {
+        var testTimeProvider = new TestTimeProvider();
+        builder.Services.AddSingleton(testTimeProvider);
+        builder.Services.AddSingleton<TimeProvider>(testTimeProvider);
+    }
+    else
+    {
+        builder.Services.AddSingleton(TimeProvider.System);
+    }
+#else
     builder.Services.AddSingleton(TimeProvider.System);
+#endif
     builder.Services.AddSingleton<ISnapshotWriter, SnapshotWriter>();
     builder.Services.AddSingleton<IBundleRegistry, BundleRegistry>();
     builder.Services.AddSingleton<IPublishedVersionStore, PublishedVersionStore>();
@@ -83,6 +97,19 @@ try
     builder.Services.AddSingleton<IDeploymentTransactionService, DeploymentTransactionService>();
     builder.Services.AddSingleton<ISessionReadinessService, SessionReadinessService>();
 
+    // Phase 10: fleet sync mode
+    builder.Services.AddSingleton<IFleetSyncModeService, FleetSyncModeService>();
+    builder.Services.AddSingleton<SegmentDispatchQueue>(sp =>
+    {
+        var fsm = sp.GetRequiredService<IFleetSyncModeService>();
+        var disp = sp.GetRequiredService<IIntentDispatcher>();
+        var log = sp.GetRequiredService<ILogger<SegmentDispatchQueue>>();
+        return new SegmentDispatchQueue(() => fsm.Current.Enabled, disp, log);
+    });
+    builder.Services.AddSingleton<IFleetSyncDispatcher, FleetSyncDispatcher>();
+    builder.Services.AddHostedService<FleetSyncScheduler>();
+    builder.Services.AddHostedService<SegmentDispatchQueueRunner>();
+
 #if TESTING_ENABLED
     builder.Services.AddSingleton<NetworkFailureStore>();
 #endif
@@ -104,6 +131,10 @@ try
 
     // Phase 3: Load site config at startup (after DI is built)
     var siteConfigStore = app.Services.GetRequiredService<ISiteConfigStore>();
+    // Phase 10: wire up fleet sync mode service (breaks circular dep)
+    ((SiteConfigStore)siteConfigStore).SetFleetSyncModeService(app.Services.GetRequiredService<IFleetSyncModeService>());
+    // Phase 10: eagerly instantiate FleetSyncDispatcher so it registers its Changed event subscription before any enable calls
+    app.Services.GetRequiredService<IFleetSyncDispatcher>();
     var siteConfigPath = app.Configuration["SiteConfig:Path"];
     if (!string.IsNullOrWhiteSpace(siteConfigPath) && File.Exists(siteConfigPath))
     {
@@ -114,6 +145,10 @@ try
             Log.Fatal("Site config validation failed: {Errors}", string.Join("; ", errs));
             return 1;
         }
+        // Phase 10: apply MaxConcurrentPerSegment from site config to the dispatch queue
+        var fleetSyncCfg = siteConfigStore.Current.Operational.FleetSync;
+        if (fleetSyncCfg is not null && fleetSyncCfg.MaxConcurrentPerSegment > 0)
+            app.Services.GetRequiredService<SegmentDispatchQueue>().Configure(fleetSyncCfg.MaxConcurrentPerSegment);
     }
 
     // Phase 4: initialize cache coordinator (scans disk)
@@ -144,6 +179,7 @@ try
     app.MapRecordingContentEndpoints();
     app.MapRecordingsEndpoints();
     app.MapTransactionEndpoints();
+    app.MapFleetSyncEndpoints();
 
 #if TESTING_ENABLED
     app.MapTestEndpoints();

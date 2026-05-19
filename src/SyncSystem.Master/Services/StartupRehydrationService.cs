@@ -13,6 +13,7 @@ public sealed class StartupRehydrationService : IHostedService
     private readonly IFleetState _fleet;
     private readonly ISessionRepository _sessionRepo;
     private readonly IDeploymentTransactionService _txService;
+    private readonly IFleetSyncModeService _fleetSyncMode;
     private readonly IConfiguration _config;
     private readonly ILogger<StartupRehydrationService> _log;
 
@@ -25,6 +26,7 @@ public sealed class StartupRehydrationService : IHostedService
         IFleetState fleet,
         ISessionRepository sessionRepo,
         IDeploymentTransactionService txService,
+        IFleetSyncModeService fleetSyncMode,
         IConfiguration config,
         ILogger<StartupRehydrationService> log)
     {
@@ -36,6 +38,7 @@ public sealed class StartupRehydrationService : IHostedService
         _fleet = fleet;
         _sessionRepo = sessionRepo;
         _txService = txService;
+        _fleetSyncMode = fleetSyncMode;
         _config = config;
         _log = log;
     }
@@ -64,9 +67,9 @@ public sealed class StartupRehydrationService : IHostedService
                 return;
             }
 
-            if (doc.SchemaVersion < 1 || doc.SchemaVersion > 4)
+            if (doc.SchemaVersion < 1 || doc.SchemaVersion > 5)
             {
-                _log.LogCritical("Unknown snapshot schema version {V}. Expected 1-4. Exiting.", doc.SchemaVersion);
+                _log.LogCritical("Unknown snapshot schema version {V}. Expected 1-5. Exiting.", doc.SchemaVersion);
                 Environment.Exit(1);
                 return;
             }
@@ -210,6 +213,15 @@ public sealed class StartupRehydrationService : IHostedService
                     _txService.HydrateFromSnapshot(txRecord);
                 }
                 _log.LogInformation("Hydrated {Count} non-terminal transactions from snapshot v4", doc.Transactions.Count);
+            }
+
+            // Phase 10: Hydrate fleet sync mode (v5+)
+            if (doc.SchemaVersion >= 5 && doc.FleetSyncMode is { Enabled: true } fsm)
+            {
+                var source = Enum.TryParse<SyncSystem.Contracts.FleetSyncEnableSource>(fsm.Source, out var s)
+                    ? s : SyncSystem.Contracts.FleetSyncEnableSource.None;
+                _fleetSyncMode.HydrateFromSnapshot(fsm.Enabled, fsm.EnabledAt, fsm.ScheduledOffAt, source);
+                _log.LogInformation("Hydrated fleet sync mode from snapshot v5 (source={Source})", fsm.Source);
             }
 
             _log.LogInformation("Rehydrated state from snapshot at {Path} (schema v{V}, {BundleCount} bundles, {IntentCount} intents)",

@@ -25,6 +25,11 @@ public interface IFleetState
     void HydrateGroup(string agentId, string? groupId);
     // Phase 5: presence events
     event EventHandler<PresenceChangedEventArgs>? PresenceChanged;
+    // Phase 10: fleet sync helpers
+    IReadOnlyList<(string AgentId, string GroupId)> GetAgentsWithGroup();
+    string? GetActiveVersion(string agentId, string bundleId);
+    string? GetSegment(string agentId, ISiteConfigStore configStore);
+    IReadOnlyList<string> ResolveScope(BundleScopeSpec scope, ISiteConfigStore configStore);
 }
 
 public sealed class PresenceChangedEventArgs : EventArgs
@@ -222,6 +227,46 @@ public sealed class FleetState : IFleetState
     {
         var record = _agents.GetOrAdd(agentId, id => new AgentRecord { AgentId = id, Presence = "Offline", LastSeenAt = DateTimeOffset.UtcNow });
         record.CurrentGroupId = groupId;
+    }
+
+    // ── Phase 10: Fleet sync helpers ─────────────────────────────────────────────────────────────
+
+    public IReadOnlyList<(string AgentId, string GroupId)> GetAgentsWithGroup()
+        => _agents.Values
+            .Where(r => !string.IsNullOrWhiteSpace(r.CurrentGroupId))
+            .Select(r => (r.AgentId, r.CurrentGroupId!))
+            .ToList();
+
+    public string? GetActiveVersion(string agentId, string bundleId)
+    {
+        if (!_agents.TryGetValue(agentId, out var record)) return null;
+        if (record.BundleStates.TryGetValue(bundleId, out var entry) && entry.State == "Active")
+            return entry.Version;
+        return null;
+    }
+
+    public string? GetSegment(string agentId, ISiteConfigStore configStore)
+    {
+        var agent = configStore.Current.Topology.Agents
+            .FirstOrDefault(a => a.AgentId.Equals(agentId, StringComparison.OrdinalIgnoreCase));
+        return agent?.SegmentId;
+    }
+
+    public IReadOnlyList<string> ResolveScope(BundleScopeSpec scope, ISiteConfigStore configStore)
+    {
+        var cfg = configStore.Current;
+        var allWork = cfg.Topology.Agents
+            .Where(a => !a.IsMaster && !a.IsRelay)
+            .ToList();
+
+        return scope.Type?.ToLowerInvariant() switch
+        {
+            "fleet" => allWork.Select(a => a.AgentId).ToList(),
+            "capability" when !string.IsNullOrWhiteSpace(scope.Capability) =>
+                allWork.Where(a => a.Capabilities.Contains(scope.Capability, StringComparer.OrdinalIgnoreCase))
+                       .Select(a => a.AgentId).ToList(),
+            _ => allWork.Select(a => a.AgentId).ToList(),
+        };
     }
 
     private sealed class ReleaseSemaphore : IDisposable

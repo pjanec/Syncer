@@ -11,6 +11,7 @@ public interface IHubProxy
     Task AckCommandAsync(CommandAck ack, CancellationToken ct);
     event Func<Command, Task> OnCommand;
     event Func<SignalSafeWindowMessage, Task> OnSignalSafeWindow;
+    event Func<SetFleetSyncModeMessage, Task> OnSetFleetSyncMode;
     event Func<string?, Task> Reconnected;
 }
 
@@ -40,6 +41,7 @@ public sealed class HubProxy : IHubProxy, IAsyncDisposable
 
     public event Func<Command, Task>? OnCommand;
     public event Func<SignalSafeWindowMessage, Task>? OnSignalSafeWindow;
+    public event Func<SetFleetSyncModeMessage, Task>? OnSetFleetSyncMode;
     public event Func<string?, Task>? Reconnected;
 
     public HubProxy(IConfiguration config, AgentSliceManager sliceManager, ILogger<HubProxy> log)
@@ -72,6 +74,14 @@ public sealed class HubProxy : IHubProxy, IAsyncDisposable
             _log.LogInformation("SignalSafeWindow received: bundle={BundleId} open={Open}", msg.BundleId, msg.WindowOpen);
             if (OnSignalSafeWindow is not null)
                 await OnSignalSafeWindow(msg);
+        });
+
+        // Phase 10: fleet sync mode broadcast from master
+        _connection.On<SetFleetSyncModeMessage>("SetFleetSyncMode", async msg =>
+        {
+            _log.LogInformation("SetFleetSyncMode received: enabled={Enabled}", msg.Enabled);
+            if (OnSetFleetSyncMode is not null)
+                await OnSetFleetSyncMode(msg);
         });
 
         _connection.Reconnected += async connectionId =>

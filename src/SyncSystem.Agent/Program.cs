@@ -79,7 +79,20 @@ try
     builder.Host.UseSerilog();
 
     // ── Services ──────────────────────────────────────────────────────────────────────────────
+#if TESTING_ENABLED
+    if (testingEnabled)
+    {
+        var testTimeProvider = new TestTimeProvider();
+        builder.Services.AddSingleton(testTimeProvider);
+        builder.Services.AddSingleton<TimeProvider>(testTimeProvider);
+    }
+    else
+    {
+        builder.Services.AddSingleton(TimeProvider.System);
+    }
+#else
     builder.Services.AddSingleton(TimeProvider.System);
+#endif
     builder.Services.AddSingleton<AgentDb>();
     builder.Services.AddSingleton<JunctionWriter>();
     builder.Services.AddSingleton<DirectorySwapActivator>();

@@ -166,5 +166,12 @@ public sealed class TestAgentClient : IDisposable
         r.EnsureSuccessStatusCode();
     }
 
+    // Phase 10: time control
+    public async Task<bool> SetTimeAsync(DateTimeOffset time, string drift = "Frozen", CancellationToken ct = default)
+    {
+        var r = await _http.PostAsJsonAsync("/api/test/time/set", new { time, drift }, ct);
+        return r.IsSuccessStatusCode;
+    }
+
     public void Dispose() => _http.Dispose();
 }

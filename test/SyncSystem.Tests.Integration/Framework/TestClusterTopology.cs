@@ -36,6 +36,12 @@ public sealed record TestClusterTopology
 
     // Phase 6: FakeApp definitions (cooperative safe-window apps)
     public FakeAppDef[] FakeAppDefs { get; init; } = [];
+
+    // Phase 10: fleet sync config
+    public string FleetSyncWindow { get; init; } = "";
+    public int FleetSyncPollIntervalSeconds { get; init; } = 1;
+    public int MaxConcurrentPerSegment { get; init; } = 5;
+    public bool WarmRelaysBeforeDispatch { get; init; } = true;
 }
 
 public sealed record SegmentDef(string SegmentId, string[] AgentIds, string? RelayAgentId = null);

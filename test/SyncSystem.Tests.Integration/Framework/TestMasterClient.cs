@@ -453,5 +453,72 @@ public sealed class TestMasterClient : IDisposable
         throw new TimeoutException($"Group {groupId} did not become ready within timeout");
     }
 
+    // ── Phase 10: Fleet sync mode ─────────────────────────────────────────────────────────────
+
+    public async Task<FleetSyncStateDto?> GetFleetSyncModeAsync(CancellationToken ct = default)
+    {
+        var r = await _http.GetAsync("/api/fleet-sync-mode", ct);
+        if (!r.IsSuccessStatusCode) return null;
+        return await r.Content.ReadFromJsonAsync<FleetSyncStateDto>(_jsonOpts, ct);
+    }
+
+    public async Task<FleetSyncSetResult> SetFleetSyncModeAsync(bool enable, string? window = null, CancellationToken ct = default)
+    {
+        var body = enable
+            ? (object)new { enabled = true, window }
+            : new { enabled = false };
+        var r = await _http.PostAsJsonAsync("/api/fleet-sync-mode", body, ct);
+        var statusCode = (int)r.StatusCode;
+        if (r.IsSuccessStatusCode)
+            return new FleetSyncSetResult(statusCode, null, null, null);
+        var err = await r.Content.ReadFromJsonAsync<JsonElement>(_jsonOpts, ct);
+        var errorCode   = err.TryGetProperty("error", out var ep) ? ep.GetString() : null;
+        var activeGroups = err.TryGetProperty("activeGroups", out var agp)
+            ? agp.EnumerateArray().Select(x => x.GetString()!).ToList()
+            : null;
+        var agents = err.TryGetProperty("agents", out var ap)
+            ? ap.EnumerateArray().Select(x => x.GetString()!).ToList()
+            : null;
+        return new FleetSyncSetResult(statusCode, errorCode, activeGroups, agents);
+    }
+
+    public async Task<List<FleetSyncPreviewItemDto>?> GetFleetSyncPreviewAsync(CancellationToken ct = default)
+    {
+        var r = await _http.GetAsync("/api/fleet-sync-mode/preview", ct);
+        if (!r.IsSuccessStatusCode) return null;
+        return await r.Content.ReadFromJsonAsync<List<FleetSyncPreviewItemDto>>(_jsonOpts, ct);
+    }
+
+    public async Task<FleetSyncTestStateDto?> GetFleetSyncTestStateAsync(CancellationToken ct = default)
+    {
+        var r = await _http.GetAsync("/api/test/state/fleet-sync", ct);
+        if (!r.IsSuccessStatusCode) return null;
+        return await r.Content.ReadFromJsonAsync<FleetSyncTestStateDto>(_jsonOpts, ct);
+    }
+
+    // ── Phase 10: Time control ────────────────────────────────────────────────────────────────
+
+    public async Task<bool> SetTimeAsync(DateTimeOffset time, string drift = "Frozen", CancellationToken ct = default)
+    {
+        var r = await _http.PostAsJsonAsync("/api/test/time/set", new { time, drift }, ct);
+        return r.IsSuccessStatusCode;
+    }
+
+    public async Task<DateTimeOffset?> GetTimeAsync(CancellationToken ct = default)
+    {
+        var r = await _http.GetAsync("/api/test/time", ct);
+        if (!r.IsSuccessStatusCode) return null;
+        var obj = await r.Content.ReadFromJsonAsync<JsonElement>(_jsonOpts, ct);
+        if (obj.TryGetProperty("time", out var tp) && tp.TryGetDateTimeOffset(out var dt))
+            return dt;
+        return null;
+    }
+
+    public async Task<bool> SetTestKnobAsync(string key, string value, CancellationToken ct = default)
+    {
+        var r = await _http.PostAsJsonAsync("/api/test/knob", new { key, value }, ct);
+        return r.IsSuccessStatusCode;
+    }
+
     public void Dispose() => _http.Dispose();
 }

@@ -237,6 +237,41 @@ public static class TestClusterTopologyBuilder
             Capabilities = caps,
         };
     }
+
+    // Phase 10 builders ───────────────────────────────────────────────────────
+
+    /// <summary>Sets the fleet sync window (e.g. "02:00-03:00").</summary>
+    public static TestClusterTopology WithFleetSyncWindow(this TestClusterTopology topo, string window)
+        => topo with { FleetSyncWindow = window, FleetSyncPollIntervalSeconds = 1 };
+
+    /// <summary>Sets the maximum concurrent dispatches per segment.</summary>
+    public static TestClusterTopology WithMaxConcurrentPerSegment(this TestClusterTopology topo, int max)
+        => topo with { MaxConcurrentPerSegment = max };
+
+    /// <summary>Sets the fleet sync scheduler poll interval (seconds, default=1 in tests).</summary>
+    public static TestClusterTopology WithFleetSyncPollInterval(this TestClusterTopology topo, int seconds)
+        => topo with { FleetSyncPollIntervalSeconds = seconds };
+
+    /// <summary>
+    /// 3 agents in 1 segment, fleet bundle registered, fleet sync window configured.
+    /// Ready for Phase 10 fleet sync integration tests.
+    /// </summary>
+    public static TestClusterTopology FleetSyncBasic(string window = "00:00-23:59") => new TestClusterTopology
+    {
+        AgentCount = 3,
+        AgentIds   = ["SIM-01", "SIM-02", "SIM-03"],
+        SnapshotIntervalSeconds = 5,
+        Segments = [new SegmentDef("seg-fleet", ["SIM-01", "SIM-02", "SIM-03"])],
+        Capabilities = new()
+        {
+            ["SIM-01"] = ["content"],
+            ["SIM-02"] = ["content"],
+            ["SIM-03"] = ["content"],
+        },
+        FleetSyncWindow = window,
+        FleetSyncPollIntervalSeconds = 1,
+        MaxConcurrentPerSegment = 5,
+    };
 }
 
 // ── Relay test config helper ─────────────────────────────────────────────────

@@ -48,6 +48,19 @@ public static class TestEndpoints
             await gc.RunGcAsync(ct);
             return Results.Ok();
         });
+
+        // Phase 10: time control
+        app.MapPost("/api/test/time/set", (TimeSetRequest req, TimeProvider timeProvider) =>
+        {
+            if (timeProvider is not TestTimeProvider ttp)
+                return Results.BadRequest(new { error = "TimeProvider is not a TestTimeProvider" });
+            var advancing = req.Drift?.Equals("Advancing", StringComparison.OrdinalIgnoreCase) == true;
+            ttp.Set(req.Time, advancing);
+            return Results.Ok(new { time = ttp.GetUtcNow(), drift = advancing ? "Advancing" : "Frozen" });
+        });
+
+        app.MapGet("/api/test/time", (TimeProvider timeProvider) =>
+            Results.Ok(new { time = timeProvider.GetUtcNow(), isTestTimeProvider = timeProvider is TestTimeProvider }));
     }
 
     private static async Task<IResult> GetAgentState(AgentDb db, AgentSliceManager sliceManager, IChunkStateRepository chunkRepo, IConfiguration config, CancellationToken ct)
@@ -111,5 +124,7 @@ public static class TestEndpoints
             updatedAt = state.UpdatedAt,
         });
     }
+
+    private sealed record TimeSetRequest(DateTimeOffset Time, string? Drift);
 }
 #endif

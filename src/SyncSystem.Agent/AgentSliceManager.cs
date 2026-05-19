@@ -61,4 +61,18 @@ public sealed class AgentSliceManager
 
         SliceChanged?.Invoke(slice);
     }
+
+    // Phase 10: apply fleet sync mode update received via SignalR
+    public Task ApplyFleetSyncModeAsync(SetFleetSyncModeMessage msg, CancellationToken ct)
+    {
+        var updated = _current with
+        {
+            FleetSyncMode  = msg.Enabled,
+            FleetSyncOffAt = msg.ScheduledOffAt,
+        };
+        Volatile.Write(ref _current, updated);
+        _log.LogInformation("FleetSyncMode updated: enabled={Enabled} offAt={OffAt}", msg.Enabled, msg.ScheduledOffAt);
+        SliceChanged?.Invoke(updated);
+        return Task.CompletedTask;
+    }
 }

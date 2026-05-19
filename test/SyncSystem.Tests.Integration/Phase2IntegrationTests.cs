@@ -455,7 +455,7 @@ public sealed class Phase2IntegrationTests
 
         var json  = JsonDocument.Parse(await File.ReadAllTextAsync(snapshotPath));
         var schema = json.RootElement.GetProperty("schemaVersion").GetInt32();
-        Assert.Equal(2, schema);
+        Assert.Equal(5, schema);
     }
 
     [Fact]

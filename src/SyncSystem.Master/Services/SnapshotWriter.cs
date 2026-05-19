@@ -31,6 +31,7 @@ public sealed class SnapshotWriter : ISnapshotWriter
     private IFleetState Fleet => _sp.GetRequiredService<IFleetState>();
     private ISessionRepository SessionRepo => _sp.GetRequiredService<ISessionRepository>();
     private IDeploymentTransactionService TxService => _sp.GetRequiredService<IDeploymentTransactionService>();
+    private IFleetSyncModeService FleetSyncMode => _sp.GetRequiredService<IFleetSyncModeService>();
 
     public SnapshotWriter(
         IConfiguration config,
@@ -91,9 +92,10 @@ public sealed class SnapshotWriter : ISnapshotWriter
 
     private SnapshotDocument BuildSnapshot()
     {
+        var fsm = FleetSyncMode.Current;
         return new SnapshotDocument
         {
-            SchemaVersion = 4,
+            SchemaVersion = 5,
             SnapshotAt = _time.GetUtcNow(),
             Bundles = BundleRegistry.ListAll().Select(b => new BundleSnapshot
             {
@@ -189,13 +191,21 @@ public sealed class SnapshotWriter : ISnapshotWriter
                         Error = kv.Value.Error,
                     }),
             }).ToList(),
+            // Phase 10: fleet sync mode
+            FleetSyncMode = fsm.Enabled ? new FleetSyncModeSnapshot
+            {
+                Enabled = true,
+                EnabledAt = fsm.EnabledAt,
+                ScheduledOffAt = fsm.ScheduledOffAt,
+                Source = fsm.Source.ToString(),
+            } : null,
         };
     }
 }
 
 public sealed class SnapshotDocument
 {
-    public int SchemaVersion { get; set; } = 4;
+    public int SchemaVersion { get; set; } = 5;
     public DateTimeOffset SnapshotAt { get; set; }
     public List<BundleSnapshot> Bundles { get; set; } = new();
     public List<VersionSnapshot> PublishedVersions { get; set; } = new();
@@ -207,6 +217,17 @@ public sealed class SnapshotDocument
     public List<SessionSnapshot> Sessions { get; set; } = new();
     // Phase 9
     public List<TransactionSnapshot> Transactions { get; set; } = new();
+    // Phase 10
+    public FleetSyncModeSnapshot? FleetSyncMode { get; set; }
+}
+
+// Phase 10
+public sealed class FleetSyncModeSnapshot
+{
+    public bool Enabled { get; set; }
+    public DateTimeOffset? EnabledAt { get; set; }
+    public DateTimeOffset? ScheduledOffAt { get; set; }
+    public string Source { get; set; } = "None";
 }
 
 public sealed class BundleSnapshot

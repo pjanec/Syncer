@@ -12,6 +12,7 @@ public sealed class MembershipService
     private readonly IIntentRepository _intents;
     private readonly IIntentDispatcher _dispatcher;
     private readonly ISnapshotWriter _snapshot;
+    private readonly IFleetSyncModeService _fleetSyncMode;
     private readonly ILogger<MembershipService> _log;
 
     public MembershipService(
@@ -22,6 +23,7 @@ public sealed class MembershipService
         IIntentRepository intents,
         IIntentDispatcher dispatcher,
         ISnapshotWriter snapshot,
+        IFleetSyncModeService fleetSyncMode,
         ILogger<MembershipService> log)
     {
         _fleet      = fleet;
@@ -31,11 +33,20 @@ public sealed class MembershipService
         _intents    = intents;
         _dispatcher = dispatcher;
         _snapshot   = snapshot;
+        _fleetSyncMode = fleetSyncMode;
         _log        = log;
     }
 
     public async Task<SetMembershipResponse> SetMembershipAsync(SetMembershipRequest req, CancellationToken ct)
     {
+        // Phase 10: guard against setting membership during fleet sync mode
+        if (req.GroupId is not null && _fleetSyncMode.Current.Enabled)
+        {
+            throw new ConflictException(
+                "FleetSyncMode is active; group memberships are disabled",
+                new { scheduledOffAt = _fleetSyncMode.Current.ScheduledOffAt });
+        }
+
         // Resolve agentId
         string? agentId = req.AgentId;
         if (string.IsNullOrWhiteSpace(agentId) && req.LogicalNodeId.HasValue)

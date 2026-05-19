@@ -27,7 +27,9 @@ public static class MembershipEndpoints
             }
             catch (ConflictException ex)
             {
-                return Results.Conflict(new { error = ex.Message });
+                return ex.Detail is not null
+                    ? Results.Conflict(new { error = ex.Message, data = ex.Detail })
+                    : Results.Conflict(new { error = ex.Message });
             }
         });
 

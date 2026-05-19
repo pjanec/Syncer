@@ -113,6 +113,7 @@ public sealed class SiteConfigStore : ISiteConfigStore
     private readonly IBundleRegistry _registry;
     private readonly IOperatorMessageQueue _messages;
     private readonly IFleetState _fleet;
+    private IFleetSyncModeService? _fleetSyncMode; // late-bound to avoid circular DI
     private readonly ILogger<SiteConfigStore> _log;
 
     public SiteConfig Current => Volatile.Read(ref _current);
@@ -131,6 +132,9 @@ public sealed class SiteConfigStore : ISiteConfigStore
         _fleet    = fleet;
         _log = log;
     }
+
+    // Called by Program.cs after DI is fully built to provide IFleetSyncModeService
+    internal void SetFleetSyncModeService(IFleetSyncModeService fleetSyncMode) => _fleetSyncMode = fleetSyncMode;
 
     public async Task<ReloadResult> ReloadAsync(CancellationToken ct = default)
     {
@@ -198,6 +202,7 @@ public sealed class SiteConfigStore : ISiteConfigStore
 
         var dataSource = ComputeDataSource(cfg, agent, _fleet);
 
+        var fsmState = _fleetSyncMode?.Current;
         return new AgentSlice
         {
             AgentId        = agent.AgentId,
@@ -214,6 +219,8 @@ public sealed class SiteConfigStore : ISiteConfigStore
                 .ToList(),
             AppSettings    = cfg.AppSettings,
             ConfigVersion  = cfg.ConfigVersion.ToString("O"),
+            FleetSyncMode  = fsmState?.Enabled ?? false,
+            FleetSyncOffAt = fsmState?.ScheduledOffAt,
         };
     }
 
