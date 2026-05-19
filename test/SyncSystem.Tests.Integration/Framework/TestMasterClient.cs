@@ -47,9 +47,9 @@ public sealed class TestMasterClient : IDisposable
 
     // ── Bundles ───────────────────────────────────────────────────────────────────────────────
 
-    public Task<HttpResponseMessage> RegisterBundleAsync(string bundleId, string dataCategory = "RuntimeAsset", string defaultScope = "Fleet", BundleScopeSpec? scopeSpec = null, CancellationToken ct = default)
+    public Task<HttpResponseMessage> RegisterBundleAsync(string bundleId, string dataCategory = "RuntimeAsset", string defaultScope = "Fleet", BundleScopeSpec? scopeSpec = null, string activationMode = "atomic-directory-swap", CancellationToken ct = default)
     {
-        var req = new BundleDefinitionRequest(bundleId, dataCategory, defaultScope, ScopeSpec: scopeSpec);
+        var req = new BundleDefinitionRequest(bundleId, dataCategory, defaultScope, ActivationMode: activationMode, ScopeSpec: scopeSpec);
         return _http.PostAsJsonAsync("/api/bundles", req, ct);
     }
 
@@ -387,6 +387,70 @@ public sealed class TestMasterClient : IDisposable
         var r = await _http.PostAsJsonAsync("/api/recordings/replay", body, ct);
         r.EnsureSuccessStatusCode();
         return await r.Content.ReadFromJsonAsync<ReplayResponse>(_jsonOpts, ct);
+    }
+
+    // ── Transactions (Phase 9) ────────────────────────────────────────────────────────────────
+
+    public async Task<IReadOnlyList<TransactionSummary>> GetTransactionsAsync(string? state = null, string? bundleId = null, CancellationToken ct = default)
+    {
+        var qs = new List<string>();
+        if (!string.IsNullOrEmpty(state))    qs.Add($"state={Uri.EscapeDataString(state)}");
+        if (!string.IsNullOrEmpty(bundleId)) qs.Add($"bundleId={Uri.EscapeDataString(bundleId)}");
+        var url = "/api/transactions" + (qs.Count > 0 ? "?" + string.Join("&", qs) : "");
+        var r = await _http.GetAsync(url, ct);
+        r.EnsureSuccessStatusCode();
+        return (await r.Content.ReadFromJsonAsync<List<TransactionSummary>>(_jsonOpts, ct))!;
+    }
+
+    public async Task<TransactionDetail?> GetTransactionAsync(string transactionId, CancellationToken ct = default)
+    {
+        var r = await _http.GetAsync($"/api/transactions/{transactionId}", ct);
+        if (r.StatusCode == System.Net.HttpStatusCode.NotFound) return null;
+        r.EnsureSuccessStatusCode();
+        return await r.Content.ReadFromJsonAsync<TransactionDetail>(_jsonOpts, ct);
+    }
+
+    public Task<HttpResponseMessage> CancelTransactionRawAsync(string transactionId, bool rollback = false, CancellationToken ct = default)
+        => _http.DeleteAsync($"/api/transactions/{transactionId}?rollback={rollback}", ct);
+
+    public async Task CancelTransactionAsync(string transactionId, bool rollback = false, CancellationToken ct = default)
+    {
+        var r = await CancelTransactionRawAsync(transactionId, rollback, ct);
+        r.EnsureSuccessStatusCode();
+    }
+
+    public Task<HttpResponseMessage> ForceCommitTransactionRawAsync(string transactionId, CancellationToken ct = default)
+        => _http.PostAsync($"/api/transactions/{transactionId}/commit", null, ct);
+
+    public async Task ForceCommitTransactionAsync(string transactionId, CancellationToken ct = default)
+    {
+        var r = await ForceCommitTransactionRawAsync(transactionId, ct);
+        r.EnsureSuccessStatusCode();
+    }
+
+    public async Task RollbackTransactionAsync(string transactionId, CancellationToken ct = default)
+    {
+        var r = await _http.PostAsync($"/api/transactions/{transactionId}/rollback", null, ct);
+        r.EnsureSuccessStatusCode();
+    }
+
+    public async Task<GroupReadinessResult?> GetGroupReadinessAsync(string groupId, CancellationToken ct = default)
+    {
+        var r = await _http.GetAsync($"/api/groups/{groupId}/readiness", ct);
+        if (!r.IsSuccessStatusCode) return null;
+        return await r.Content.ReadFromJsonAsync<GroupReadinessResult>(_jsonOpts, ct);
+    }
+
+    public async Task WaitForGroupReadyAsync(string groupId, TimeSpan? timeout = null, CancellationToken ct = default)
+    {
+        var deadline = DateTimeOffset.UtcNow.Add(timeout ?? TimeSpan.FromSeconds(60));
+        while (DateTimeOffset.UtcNow < deadline)
+        {
+            var readiness = await GetGroupReadinessAsync(groupId, ct);
+            if (readiness?.ReadyToStart == true) return;
+            await Task.Delay(500, ct);
+        }
+        throw new TimeoutException($"Group {groupId} did not become ready within timeout");
     }
 
     public void Dispose() => _http.Dispose();

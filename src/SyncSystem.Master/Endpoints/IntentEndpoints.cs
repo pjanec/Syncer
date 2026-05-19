@@ -22,12 +22,28 @@ public static class IntentEndpoints
         IIdentityResolver resolver,
         IFleetState fleet,
         ISiteConfigStore siteConfig,
+        IBundleRegistry bundleRegistry,
+        IDeploymentTransactionService txService,
         TimeProvider time,
         ISnapshotWriter snapshot,
         CancellationToken ct)
     {
         if (req.Target is null)
             return Results.Problem("target is required.", statusCode: 400);
+
+        // Phase 9 validation: cooperative-hot-swap + RollbackAll is incompatible
+        if (req.RequireCoordination == true)
+        {
+            var failurePolicy = req.FailurePolicy ?? "RollbackAll";
+            if (failurePolicy == "RollbackAll" && await bundleRegistry.ExistsAsync(req.BundleId, ct))
+            {
+                var bundleDef = await bundleRegistry.GetAsync(req.BundleId, ct);
+                if (bundleDef.ActivationMode == "cooperative-hot-swap")
+                    return Results.Problem(
+                        "cooperative-hot-swap bundles cannot use RollbackAll failure policy.",
+                        statusCode: 400);
+            }
+        }
 
         var resolution = resolver.ResolveTarget(req.Target);
 
@@ -41,8 +57,12 @@ public static class IntentEndpoints
             return Results.Accepted(value: new DeployResponse(new List<IntentSummary>()));
 
         var intents = new List<IntentSummary>();
+        var createdIntents = new List<Intent>();
         var now = time.GetUtcNow();
         var baseIntentId = string.IsNullOrWhiteSpace(req.IntentId) ? Guid.NewGuid().ToString() : req.IntentId;
+
+        // Phase 9: pre-compute transactionId if coordination required
+        var transactionId = req.RequireCoordination == true ? "txn-" + Guid.NewGuid().ToString("N")[..16] : null;
 
         foreach (var agentId in resolution.AgentIds)
         {
@@ -59,6 +79,7 @@ public static class IntentEndpoints
                 TargetType = req.Target.Type,
                 SourceGroupId = req.Target.GroupId,
                 SourceCapability = req.Target.CapabilityFilter,
+                TransactionId = transactionId,
             };
             intent.History.Add(new Models.HistoryEntry { At = now, State = "Pending" });
 
@@ -73,7 +94,31 @@ public static class IntentEndpoints
 
             await dispatcher.DispatchStageAsync(intent, ct);
 
-            intents.Add(new IntentSummary(intentId, agentId, req.BundleId, req.Version, intent.State, intent.CreatedAt, intent.Kind));
+            createdIntents.Add(intent);
+            intents.Add(new IntentSummary(intentId, agentId, req.BundleId, req.Version, intent.State, intent.CreatedAt, intent.Kind, transactionId));
+        }
+
+        // Phase 9: create transaction record if required
+        DeploymentTransaction? transaction = null;
+        if (req.RequireCoordination == true && createdIntents.Count > 0)
+        {
+            var failurePolicy = req.FailurePolicy == "OperatorIntervention"
+                ? FailurePolicy.OperatorIntervention
+                : FailurePolicy.RollbackAll;
+
+            var scope = req.Target.GroupId ?? req.Target.Type;
+            var requiredAgents = new HashSet<string>(resolution.AgentIds, StringComparer.OrdinalIgnoreCase);
+
+            transaction = await txService.CreateAsync(
+                req.BundleId, req.Version, scope, failurePolicy, requiredAgents, createdIntents, ct);
+
+            // Override the transactionId with the one from the service (which may differ)
+            // Actually we pre-computed it, but we use the service's returned ID for consistency
+            transactionId = transaction.TransactionId;
+
+            // Update all intents with the correct transaction ID
+            foreach (var intent in createdIntents)
+                intent.TransactionId = transactionId;
         }
 
         // Phase 5: create proactive CacheWarm intents for each relay that serves deployed agents
@@ -119,6 +164,17 @@ public static class IntentEndpoints
         }
 
         snapshot.MarkDirty();
+
+        if (transaction is not null)
+        {
+            return Results.Accepted(value: new DeployResponse(
+                intents,
+                TransactionId: transaction.TransactionId,
+                State: transaction.State.ToString(),
+                ResolvedAgents: transaction.RequiredAgents.ToList(),
+                CreatedAt: transaction.CreatedAt));
+        }
+
         return Results.Accepted(value: new DeployResponse(intents));
     }
 

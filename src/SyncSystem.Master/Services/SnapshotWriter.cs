@@ -30,6 +30,7 @@ public sealed class SnapshotWriter : ISnapshotWriter
     private IOperatorMessageQueue Messages => _sp.GetRequiredService<IOperatorMessageQueue>();
     private IFleetState Fleet => _sp.GetRequiredService<IFleetState>();
     private ISessionRepository SessionRepo => _sp.GetRequiredService<ISessionRepository>();
+    private IDeploymentTransactionService TxService => _sp.GetRequiredService<IDeploymentTransactionService>();
 
     public SnapshotWriter(
         IConfiguration config,
@@ -92,7 +93,7 @@ public sealed class SnapshotWriter : ISnapshotWriter
     {
         return new SnapshotDocument
         {
-            SchemaVersion = 3,
+            SchemaVersion = 4,
             SnapshotAt = _time.GetUtcNow(),
             Bundles = BundleRegistry.ListAll().Select(b => new BundleSnapshot
             {
@@ -122,10 +123,13 @@ public sealed class SnapshotWriter : ISnapshotWriter
                 State = i.State,
                 StageCommandId = i.StageCommandId,
                 ActivateCommandId = i.ActivateCommandId,
+                VerifyCommandId = i.VerifyCommandId,
                 CreatedAt = i.CreatedAt,
                 UpdatedAt = i.UpdatedAt,
                 TargetType = i.TargetType,
                 SourceGroupId = i.SourceGroupId,
+                Kind = i.Kind,
+                TransactionId = i.TransactionId,
                 History = i.History.Select(h => new HistorySnapshot
                 {
                     At = h.At,
@@ -159,13 +163,39 @@ public sealed class SnapshotWriter : ISnapshotWriter
                     State = u.State,
                 }).ToList(),
             }).ToList(),
+            Transactions = TxService.GetAllForSnapshot().Select(t => new TransactionSnapshot
+            {
+                TransactionId = t.TransactionId,
+                BundleId = t.BundleId,
+                Version = t.Version,
+                Scope = t.Scope,
+                FailurePolicy = t.FailurePolicy.ToString(),
+                State = t.State.ToString(),
+                RequiredAgents = t.RequiredAgents.ToList(),
+                SubIntentIds = t.SubIntentIds,
+                CommitIntentIds = t.CommitIntentIds,
+                CreatedAt = t.CreatedAt,
+                PreparedAt = t.PreparedAt,
+                CommittedAt = t.CommittedAt,
+                CompletedAt = t.CompletedAt,
+                AgentStates = t.AgentStates.ToDictionary(
+                    kv => kv.Key,
+                    kv => new AgentTxStateSnapshot
+                    {
+                        AgentId = kv.Value.AgentId,
+                        Stage = kv.Value.Stage.ToString(),
+                        PreviousVersion = kv.Value.PreviousVersion,
+                        UpdatedAt = kv.Value.UpdatedAt,
+                        Error = kv.Value.Error,
+                    }),
+            }).ToList(),
         };
     }
 }
 
 public sealed class SnapshotDocument
 {
-    public int SchemaVersion { get; set; } = 3;
+    public int SchemaVersion { get; set; } = 4;
     public DateTimeOffset SnapshotAt { get; set; }
     public List<BundleSnapshot> Bundles { get; set; } = new();
     public List<VersionSnapshot> PublishedVersions { get; set; } = new();
@@ -175,6 +205,8 @@ public sealed class SnapshotDocument
     public List<MembershipSnapshot> Membership { get; set; } = new();
     // Phase 8
     public List<SessionSnapshot> Sessions { get; set; } = new();
+    // Phase 9
+    public List<TransactionSnapshot> Transactions { get; set; } = new();
 }
 
 public sealed class BundleSnapshot
@@ -207,10 +239,13 @@ public sealed class IntentSnapshot
     public string State { get; set; } = "";
     public string? StageCommandId { get; set; }
     public string? ActivateCommandId { get; set; }
+    public string? VerifyCommandId { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset UpdatedAt { get; set; }
     public string? TargetType { get; set; }
     public string? SourceGroupId { get; set; }
+    public string Kind { get; set; } = "Deploy";
+    public string? TransactionId { get; set; }
     public List<HistorySnapshot> History { get; set; } = new();
 }
 
@@ -251,4 +286,32 @@ public sealed class UploadIntentSnapshot
     public int LogicalNodeId { get; set; }
     public string IntentId { get; set; } = "";
     public string State { get; set; } = "";
+}
+
+// Phase 9 snapshot classes
+public sealed class TransactionSnapshot
+{
+    public string TransactionId { get; set; } = "";
+    public string BundleId { get; set; } = "";
+    public string Version { get; set; } = "";
+    public string Scope { get; set; } = "";
+    public string FailurePolicy { get; set; } = "RollbackAll";
+    public string State { get; set; } = "Preparing";
+    public List<string> RequiredAgents { get; set; } = new();
+    public Dictionary<string, AgentTxStateSnapshot> AgentStates { get; set; } = new();
+    public List<string> SubIntentIds { get; set; } = new();
+    public List<string> CommitIntentIds { get; set; } = new();
+    public DateTimeOffset CreatedAt { get; set; }
+    public DateTimeOffset? PreparedAt { get; set; }
+    public DateTimeOffset? CommittedAt { get; set; }
+    public DateTimeOffset? CompletedAt { get; set; }
+}
+
+public sealed class AgentTxStateSnapshot
+{
+    public string AgentId { get; set; } = "";
+    public string Stage { get; set; } = "Pending";
+    public string? PreviousVersion { get; set; }
+    public DateTimeOffset UpdatedAt { get; set; }
+    public string? Error { get; set; }
 }

@@ -177,7 +177,7 @@ public static class PreparedBundles
         var manifest      = BundleManifestReader.ReadManifest(nasVersionDir);
 
         var scopeType  = scope?.Type ?? "Fleet";
-        var bundleResp = await cluster.MasterClient.RegisterBundleAsync(bundleId, defaultScope: scopeType, scopeSpec: scope);
+        var bundleResp = await cluster.MasterClient.RegisterBundleAsync(bundleId, defaultScope: scopeType, scopeSpec: scope, activationMode: "cooperative-hot-swap");
         Assert.True((int)bundleResp.StatusCode is 200 or 201 or 409,
             $"RegisterBundle returned {{bundleResp.StatusCode}}");
 
@@ -216,4 +216,58 @@ public static class PreparedBundles
         BundleScopeSpec? scope = null,
         CancellationToken ct = default)
         => SparseBundleFactory.SparseRaw100GBAsync(cluster, bundleId, version, scope, ct);
+
+    // ── Phase 9 helpers ────────────────────────────────────────────────────────────────────────
+
+    /// <summary>
+    /// Creates and publishes a Group-scoped bundle with <c>requiredForSession: true</c>.
+    /// If <paramref name="files"/> is null, a single payload.txt file is created.
+    /// </summary>
+    public static async Task<PreparedBundle> RequiredForSessionAsync(
+        TestCluster cluster,
+        string bundleId,
+        string version,
+        string groupId,
+        IReadOnlyList<(string Name, string Content)>? files = null,
+        CancellationToken ct = default)
+    {
+        var srcName = $"rfs_{bundleId}_{version}_{Guid.NewGuid():N}"[..40];
+        var srcDir  = Path.Combine(cluster.Fs.SourceRoot, srcName);
+        Directory.CreateDirectory(srcDir);
+
+        if (files is null || files.Count == 0)
+        {
+            await File.WriteAllTextAsync(Path.Combine(srcDir, "payload.txt"), $"required-session-version={version}", ct);
+        }
+        else
+        {
+            foreach (var (name, content) in files)
+                await File.WriteAllTextAsync(Path.Combine(srcDir, name), content, ct);
+        }
+
+        var pubResult = await PublishCli.RunAsync(new PublishRequest(
+            SourceDir:      srcDir,
+            BundleId:       bundleId,
+            Version:        version,
+            ActivationMode: "atomic-directory-swap",
+            NasRoot:        cluster.Fs.NasRoot));
+
+        Assert.True(pubResult.Success,
+            $"syncpub (requiredForSession) failed (exit {pubResult.ExitCode}):\n{pubResult.Stderr}\n{pubResult.Stdout}");
+
+        var nasVersionDir = Path.Combine(cluster.Fs.NasRoot, "bundles", bundleId, "versions", version);
+        var manifest      = BundleManifestReader.ReadManifest(nasVersionDir);
+
+        var scopeSpec = new SyncSystem.Contracts.BundleScopeSpec("Group", groupId, null, true);
+
+        var bundleResp = await cluster.MasterClient.RegisterBundleAsync(bundleId, defaultScope: "Group", scopeSpec: scopeSpec);
+        Assert.True((int)bundleResp.StatusCode is 200 or 201 or 409,
+            $"RegisterBundle (requiredForSession) returned {bundleResp.StatusCode}");
+
+        var versionResp = await cluster.MasterClient.RegisterVersionAsync(bundleId, version);
+        Assert.True((int)versionResp.StatusCode is 200 or 201 or 204,
+            $"RegisterVersion (requiredForSession) returned {versionResp.StatusCode}");
+
+        return new PreparedBundle(bundleId, version, manifest.GroupHash, srcDir, nasVersionDir);
+    }
 }

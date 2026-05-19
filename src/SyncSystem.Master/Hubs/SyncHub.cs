@@ -15,6 +15,7 @@ public sealed class SyncHub : Hub
     private readonly ISiteConfigStore _config;
     private readonly ISafeWindowCoordinator _coordinator;
     private readonly ISessionService _sessionService;
+    private readonly IDeploymentTransactionService _txService;
     private readonly TimeProvider _time;
     private readonly ILogger<SyncHub> _log;
 
@@ -27,6 +28,7 @@ public sealed class SyncHub : Hub
         ISiteConfigStore config,
         ISafeWindowCoordinator coordinator,
         ISessionService sessionService,
+        IDeploymentTransactionService txService,
         TimeProvider time,
         ILogger<SyncHub> log)
     {
@@ -38,6 +40,7 @@ public sealed class SyncHub : Hub
         _config = config;
         _coordinator = coordinator;
         _sessionService = sessionService;
+        _txService = txService;
         _time = time;
         _log = log;
     }
@@ -56,7 +59,12 @@ public sealed class SyncHub : Hub
         {
             // Re-dispatch based on current intent state
             if (intent.State is "StagedOnAgent" or "Activating")
-                await _dispatcher.DispatchActivateAsync(intent, Context.ConnectionAborted);
+            {
+                // Phase 9: do NOT re-dispatch Activate for transaction intents.
+                // The agent will report ReadyToActivate via ReportStatus, which triggers ObserveAgentStateAsync.
+                if (intent.TransactionId is null)
+                    await _dispatcher.DispatchActivateAsync(intent, Context.ConnectionAborted);
+            }
             else if (intent.State == "AwaitingSafeWindow")
             {
                 // Re-prime coordinator so it knows this agent is still waiting
@@ -78,12 +86,20 @@ public sealed class SyncHub : Hub
         }
 
         // Also prime coordinator for any AwaitingSafeWindow bundles reported in CurrentVersions
+        // Phase 9: also resume transaction for ReadyToActivate bundles
         if (req.CurrentVersions is not null)
         {
             foreach (var entry in req.CurrentVersions)
             {
                 if (entry.State == "AwaitingSafeWindow")
                     await _coordinator.NotifyAwaitingAsync(agentId, entry.BundleId, Context.ConnectionAborted);
+
+                if (entry.State is "StagedOnAgent" or "ReadyToActivate" or "Active" or "RolledBack" &&
+                    _txService.IsUnderTransaction(agentId, entry.BundleId, entry.Version))
+                {
+                    await _txService.ObserveAgentStateAsync(
+                        entry.BundleId, entry.Version, agentId, entry.State, Context.ConnectionAborted);
+                }
             }
         }
 
@@ -100,7 +116,7 @@ public sealed class SyncHub : Hub
 
         _fleet.UpdateBundleStatus(agentId, report);
 
-        // If agent reports ReadyToActivate → dispatch Activate
+        // If agent reports ReadyToActivate → dispatch Activate (or notify transaction service)
         if (report.State == "ReadyToActivate")
         {
             // Find an intent in StagedOnAgent state for this agent/bundle
@@ -108,8 +124,20 @@ public sealed class SyncHub : Hub
             var stagingIntent = intents.FirstOrDefault(i => i.State == "StagedOnAgent");
             if (stagingIntent is not null)
             {
-                _log.LogInformation("Dispatching Activate for intent {IntentId}", stagingIntent.IntentId);
-                await _dispatcher.DispatchActivateAsync(stagingIntent, Context.ConnectionAborted);
+                if (stagingIntent.TransactionId is not null)
+                {
+                    // Phase 9: transaction intent — notify service; it will dispatch Activate when all are ready
+                    _log.LogInformation("Transaction intent {IntentId} (tx={TxId}): agent ready to activate",
+                        stagingIntent.IntentId, stagingIntent.TransactionId);
+                    await _txService.ObserveAgentStateAsync(
+                        stagingIntent.BundleId, stagingIntent.Version, agentId,
+                        "ReadyToActivate", Context.ConnectionAborted);
+                }
+                else
+                {
+                    _log.LogInformation("Dispatching Activate for intent {IntentId}", stagingIntent.IntentId);
+                    await _dispatcher.DispatchActivateAsync(stagingIntent, Context.ConnectionAborted);
+                }
             }
         }
 
@@ -175,18 +203,48 @@ public sealed class SyncHub : Hub
                 if (ack.CommandId == intent.StageCommandId
                     && intent.State is "Staging" or "Executing")
                 {
-                    // Stage complete → dispatch Activate
                     await _intentRepo.UpdateStateAsync(intent.IntentId, "StagedOnAgent");
-                    _log.LogInformation("Stage complete for intent {IntentId}, dispatching Activate", intent.IntentId);
-                    await _dispatcher.DispatchActivateAsync(intent, Context.ConnectionAborted);
+                    if (intent.TransactionId is null)
+                    {
+                        // Stage complete → dispatch Activate immediately (non-transaction path)
+                        _log.LogInformation("Stage complete for intent {IntentId}, dispatching Activate", intent.IntentId);
+                        await _dispatcher.DispatchActivateAsync(intent, Context.ConnectionAborted);
+                    }
+                    else
+                    {
+                        // Phase 9 transaction: staged but waiting for all agents before committing
+                        _log.LogInformation("Stage complete for tx intent {IntentId} (tx={TxId}), awaiting other agents",
+                            intent.IntentId, intent.TransactionId);
+                        var stagedAgentId = _fleet.GetAgentIdForConnection(Context.ConnectionId);
+                        if (stagedAgentId is not null)
+                            await _txService.ObserveAgentStateAsync(
+                                intent.BundleId, intent.Version, stagedAgentId, "StagedOnAgent", Context.ConnectionAborted);
+                    }
                 }
                 else if (ack.CommandId == intent.ActivateCommandId
                          && intent.State is "Activating" or "StagedOnAgent" or "AwaitingSafeWindow")
                 {
                     // Activate complete → intent done
-                    // (AwaitingSafeWindow: activation completed after safe-window signal)
                     await _intentRepo.UpdateStateAsync(intent.IntentId, "Complete");
                     _log.LogInformation("Intent {IntentId} complete", intent.IntentId);
+
+                    // Phase 9: notify transaction service so it can detect all-Active and transition to Complete
+                    if (intent.TransactionId is not null)
+                    {
+                        var activatingAgentId = _fleet.GetAgentIdForConnection(Context.ConnectionId);
+                        if (activatingAgentId is not null)
+                            await _txService.ObserveAgentStateAsync(
+                                intent.BundleId, intent.Version, activatingAgentId, "Active", Context.ConnectionAborted);
+                    }
+                }
+                else if (intent.TransactionId is not null
+                         && ack.CommandId == intent.IntentId + ":rollback")
+                {
+                    // Phase 9: rollback complete — notify transaction service
+                    var rollingBackAgentId = _fleet.GetAgentIdForConnection(Context.ConnectionId);
+                    if (rollingBackAgentId is not null)
+                        await _txService.ObserveAgentStateAsync(
+                            intent.BundleId, intent.Version, rollingBackAgentId, "RolledBack", Context.ConnectionAborted);
                 }
                 else if (ack.CommandId == intent.VerifyCommandId)
                 {
@@ -202,9 +260,27 @@ public sealed class SyncHub : Hub
                     await _intentRepo.UpdateStateAsync(intent.IntentId, "VerificationFailed", ack.ErrorDetail);
                     _log.LogWarning("Verify intent {IntentId} failed: {Detail}", intent.IntentId, ack.ErrorDetail);
                 }
+                else if (intent.TransactionId is not null && ack.CommandId == intent.IntentId + ":rollback")
+                {
+                    // Phase 9: rollback failed — still notify as RolledBack (best-effort)
+                    var failedAgentId = _fleet.GetAgentIdForConnection(Context.ConnectionId);
+                    if (failedAgentId is not null)
+                        await _txService.ObserveAgentStateAsync(
+                            intent.BundleId, intent.Version, failedAgentId, "Failed", Context.ConnectionAborted);
+                }
                 else
                 {
                     await _intentRepo.UpdateStateAsync(intent.IntentId, "Failed", ack.ErrorDetail);
+
+                    // Phase 9: notify transaction service of failure
+                    if (intent.TransactionId is not null)
+                    {
+                        var failedAgentId = _fleet.GetAgentIdForConnection(Context.ConnectionId);
+                        if (failedAgentId is not null)
+                            await _txService.ObserveAgentStateAsync(
+                                intent.BundleId, intent.Version, failedAgentId, "Failed", Context.ConnectionAborted);
+                    }
+
                     await _messages.EnqueueAsync(new OperatorMessage
                     {
                         MessageId = Guid.NewGuid().ToString(),

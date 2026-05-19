@@ -22,6 +22,10 @@ public sealed class RecordingGarbageCollector : BackgroundService
     {
         if (!IsGcEnabled()) return;
 
+        // Allow DB initialization (SyncAgentWorker.ExecuteAsync) to complete before first run
+        try { await Task.Delay(TimeSpan.FromSeconds(5), stoppingToken); }
+        catch (OperationCanceledException) { return; }
+
         while (!stoppingToken.IsCancellationRequested)
         {
             try { await RunGcAsync(stoppingToken); }

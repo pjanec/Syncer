@@ -12,6 +12,7 @@ public sealed class StartupRehydrationService : IHostedService
     private readonly IOperatorMessageQueue _messages;
     private readonly IFleetState _fleet;
     private readonly ISessionRepository _sessionRepo;
+    private readonly IDeploymentTransactionService _txService;
     private readonly IConfiguration _config;
     private readonly ILogger<StartupRehydrationService> _log;
 
@@ -23,6 +24,7 @@ public sealed class StartupRehydrationService : IHostedService
         IOperatorMessageQueue messages,
         IFleetState fleet,
         ISessionRepository sessionRepo,
+        IDeploymentTransactionService txService,
         IConfiguration config,
         ILogger<StartupRehydrationService> log)
     {
@@ -33,6 +35,7 @@ public sealed class StartupRehydrationService : IHostedService
         _messages = messages;
         _fleet = fleet;
         _sessionRepo = sessionRepo;
+        _txService = txService;
         _config = config;
         _log = log;
     }
@@ -61,9 +64,9 @@ public sealed class StartupRehydrationService : IHostedService
                 return;
             }
 
-            if (doc.SchemaVersion < 1 || doc.SchemaVersion > 3)
+            if (doc.SchemaVersion < 1 || doc.SchemaVersion > 4)
             {
-                _log.LogCritical("Unknown snapshot schema version {V}. Expected 1-3. Exiting.", doc.SchemaVersion);
+                _log.LogCritical("Unknown snapshot schema version {V}. Expected 1-4. Exiting.", doc.SchemaVersion);
                 Environment.Exit(1);
                 return;
             }
@@ -102,10 +105,13 @@ public sealed class StartupRehydrationService : IHostedService
                         State = i.State,
                         StageCommandId = i.StageCommandId,
                         ActivateCommandId = i.ActivateCommandId,
+                        VerifyCommandId = i.VerifyCommandId,
                         CreatedAt = i.CreatedAt,
                         UpdatedAt = i.UpdatedAt,
                         TargetType = i.TargetType,
                         SourceGroupId = i.SourceGroupId,
+                        Kind = i.Kind ?? "Deploy",
+                        TransactionId = i.TransactionId,
                         History = i.History.Select(h => new Models.HistoryEntry
                         {
                             At = h.At,
@@ -160,6 +166,50 @@ public sealed class StartupRehydrationService : IHostedService
                 }).ToList();
                 _sessionRepo.Preload(sessions);
                 _log.LogInformation("Hydrated {Count} recording sessions from snapshot v3", sessions.Count);
+            }
+
+            // Phase 9: Hydrate transactions (v4+)
+            if (doc.SchemaVersion >= 4)
+            {
+                foreach (var t in doc.Transactions)
+                {
+                    if (!Enum.TryParse<TransactionState>(t.State, out var txState)) continue;
+                    // Skip terminal transactions — no need to reload them
+                    if (txState is TransactionState.Complete or TransactionState.RolledBack or TransactionState.Cancelled)
+                        continue;
+
+                    var txRecord = new TxRecord
+                    {
+                        TransactionId = t.TransactionId,
+                        BundleId = t.BundleId,
+                        Version = t.Version,
+                        Scope = t.Scope,
+                        FailurePolicy = Enum.TryParse<FailurePolicy>(t.FailurePolicy, out var fp) ? fp : FailurePolicy.RollbackAll,
+                        State = txState,
+                        RequiredAgents = new HashSet<string>(t.RequiredAgents, StringComparer.OrdinalIgnoreCase),
+                        SubIntentIds = t.SubIntentIds ?? new(),
+                        CommitIntentIds = t.CommitIntentIds ?? new(),
+                        CreatedAt = t.CreatedAt,
+                        PreparedAt = t.PreparedAt,
+                        CommittedAt = t.CommittedAt,
+                        CompletedAt = t.CompletedAt,
+                    };
+
+                    foreach (var kv in t.AgentStates)
+                    {
+                        txRecord.AgentStates[kv.Key] = new AgentTxMutableState
+                        {
+                            AgentId = kv.Value.AgentId,
+                            Stage = Enum.TryParse<AgentTxStage>(kv.Value.Stage, out var stage) ? stage : AgentTxStage.Pending,
+                            PreviousVersion = kv.Value.PreviousVersion,
+                            UpdatedAt = kv.Value.UpdatedAt,
+                            Error = kv.Value.Error,
+                        };
+                    }
+
+                    _txService.HydrateFromSnapshot(txRecord);
+                }
+                _log.LogInformation("Hydrated {Count} non-terminal transactions from snapshot v4", doc.Transactions.Count);
             }
 
             _log.LogInformation("Rehydrated state from snapshot at {Path} (schema v{V}, {BundleCount} bundles, {IntentCount} intents)",

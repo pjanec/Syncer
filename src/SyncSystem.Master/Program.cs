@@ -79,11 +79,19 @@ try
     builder.Services.AddSingleton<ISessionService, SessionService>();
     builder.Services.AddHostedService<RecordingStartupCleaner>();
 
+    // Phase 9: coordinated deployment
+    builder.Services.AddSingleton<IDeploymentTransactionService, DeploymentTransactionService>();
+    builder.Services.AddSingleton<ISessionReadinessService, SessionReadinessService>();
+
 #if TESTING_ENABLED
     builder.Services.AddSingleton<NetworkFailureStore>();
 #endif
 
     builder.Services.AddSignalR();
+
+    // Configure JSON to serialize enums as strings
+    builder.Services.Configure<Microsoft.AspNetCore.Http.Json.JsonOptions>(o =>
+        o.SerializerOptions.Converters.Add(new System.Text.Json.Serialization.JsonStringEnumConverter()));
 
     builder.Services.AddHostedService<StartupRehydrationService>();
     builder.Services.AddHostedService<StateSnapshotService>();
@@ -135,6 +143,7 @@ try
     app.MapSafeWindowEndpoints();
     app.MapRecordingContentEndpoints();
     app.MapRecordingsEndpoints();
+    app.MapTransactionEndpoints();
 
 #if TESTING_ENABLED
     app.MapTestEndpoints();

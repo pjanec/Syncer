@@ -24,6 +24,8 @@ public sealed class Intent
     public int? LogicalNodeId { get; set; }
     public IReadOnlyList<SyncSystem.Contracts.DeclaredFileMeta>? DeclaredFiles { get; set; }
     public int? TotalChunks { get; set; }
+    // Phase 9: coordinated deployment
+    public string? TransactionId { get; set; }
 }
 
 public sealed class HistoryEntry

@@ -80,6 +80,9 @@ public sealed class StateMachineRunner : BackgroundService
                     case "Verify":
                         await HandleVerifyAsync(cmd, stoppingToken);
                         break;
+                    case "Rollback":
+                        await HandleRollbackAsync(cmd, stoppingToken);
+                        break;
                     case "CacheWarm":
                         await HandleCacheWarmAsync(cmd, stoppingToken);
                         break;
@@ -453,6 +456,34 @@ public sealed class StateMachineRunner : BackgroundService
         }, ct);
 
         await SafeReportAsync(bundleIdA, versionA, "Active", null, ct);
+    }
+
+    private async Task HandleRollbackAsync(Command cmd, CancellationToken ct)
+    {
+        _log.LogInformation("Handling Rollback: {CommandId} bundle={BundleId} targetVersion={Version}", cmd.CommandId, cmd.BundleId ?? "", cmd.Version ?? "");
+
+        if (string.IsNullOrWhiteSpace(cmd.BundleId) || string.IsNullOrWhiteSpace(cmd.Version))
+        {
+            await SafeAckAsync(cmd.CommandId, "Failed", "Missing BundleId or Version", ct);
+            return;
+        }
+
+        var bundleId        = cmd.BundleId!;
+        var targetVersion   = cmd.Version!;
+        var dataRoot        = _config["Paths:DataRoot"] ?? AppContext.BaseDirectory;
+
+        var currentState = await _db.GetBundleStateAsync(bundleId, ct);
+
+        // If already on target version, no-op
+        if (currentState?.ActiveVersion == targetVersion)
+        {
+            _log.LogInformation("Rollback no-op: bundle {BundleId} already active on {Version}", bundleId, targetVersion);
+            await SafeAckAsync(cmd.CommandId, "Complete", null, ct);
+            return;
+        }
+
+        // Re-activate the target (previous) version via the same activation path
+        await ExecuteActivationAsync(cmd.CommandId, bundleId, targetVersion, dataRoot, ct);
     }
 
     private async Task HandleCancelAsync(Command cmd, CancellationToken ct)

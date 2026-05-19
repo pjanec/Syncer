@@ -29,7 +29,9 @@ public sealed record DeployRequest(
     string BundleId,
     string Version,
     TargetSpec Target,
-    string Priority = "Normal");
+    string Priority = "Normal",
+    bool? RequireCoordination = null,        // null = server default (false). Phase 9 tests pass true.
+    string? FailurePolicy = null);           // null = "RollbackAll". Valid: "RollbackAll", "OperatorIntervention".
 
 public sealed record TargetSpec(
     string Type,
@@ -38,7 +40,12 @@ public sealed record TargetSpec(
     string? GroupId = null,
     string? CapabilityFilter = null);
 
-public sealed record DeployResponse(IReadOnlyList<IntentSummary> Intents);
+public sealed record DeployResponse(
+    IReadOnlyList<IntentSummary> Intents,
+    string? TransactionId = null,
+    string? State = null,
+    IReadOnlyList<string>? ResolvedAgents = null,
+    DateTimeOffset? CreatedAt = null);
 
 public sealed record IntentSummary(
     string IntentId,
@@ -47,7 +54,8 @@ public sealed record IntentSummary(
     string Version,
     string State,
     DateTimeOffset CreatedAt,
-    string Kind = "Deploy");
+    string Kind = "Deploy",
+    string? TransactionId = null);           // Phase 9: non-null when part of a transaction
 
 public sealed record IntentDetail(
     string IntentId,

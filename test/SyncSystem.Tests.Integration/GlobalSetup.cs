@@ -1,4 +1,7 @@
 using SyncSystem.Tests.Integration.Framework;
+using Xunit;
+
+[assembly: CollectionBehavior(DisableTestParallelization = true)]
 
 namespace SyncSystem.Tests.Integration;
 

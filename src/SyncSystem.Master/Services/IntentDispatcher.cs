@@ -15,6 +15,8 @@ public interface IIntentDispatcher
     Task DispatchRecordingUploadAsync(Intent intent, CancellationToken ct);
     Task DispatchRecordingDownloadAsync(Intent intent, CancellationToken ct);
     Task DispatchEvictSessionAsync(Intent intent, CancellationToken ct);
+    // Phase 9: rollback
+    Task DispatchRollbackAsync(Intent intent, string previousVersion, CancellationToken ct);
 }
 
 public sealed class IntentDispatcher : IIntentDispatcher
@@ -149,5 +151,15 @@ public sealed class IntentDispatcher : IIntentDispatcher
             intent.SessionId, null, null);
         await _hubContext.Clients.Client(connId).SendAsync("ReceiveCommand", cmd, ct);
         await _intentRepo.UpdateStateAsync(intent.IntentId, "Executing", ct: ct);
+    }
+
+    public async Task DispatchRollbackAsync(Intent intent, string previousVersion, CancellationToken ct)
+    {
+        var connId = _fleet.GetConnectionId(intent.AgentId);
+        if (connId is null) return; // agent offline; will process on reconnect
+
+        var rollbackCommandId = intent.IntentId + ":rollback";
+        var cmd = new Command(rollbackCommandId, "Rollback", intent.BundleId, previousVersion);
+        await _hubContext.Clients.Client(connId).SendAsync("ReceiveCommand", cmd, ct);
     }
 }
